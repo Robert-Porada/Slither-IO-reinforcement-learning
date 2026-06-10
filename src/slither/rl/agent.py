@@ -62,9 +62,13 @@ class Agent:
         return final_move
 
     def get_action_from_model_only(self, state, model):
+        # §4.2: używamy PRZEKAZANEGO modelu (np. wczytanego z pliku w evaluate.py),
+        # a nie self.model. Wcześniej arg `model` był ignorowany, więc ocena szła
+        # świeżo zainicjalizowaną siecią. Czysta inferencja -> bez gradientu.
         final_move = [0] * ACTION_SIZE
         state0 = torch.tensor(state, dtype=torch.float)
-        prediction = self.model(state0)
+        with torch.no_grad():
+            prediction = model(state0)
         idx = torch.argmax(prediction).item()
         final_move[idx] = 1
         return final_move
