@@ -396,46 +396,70 @@ def _page_results(pdf, logger, summary):
     pdf.savefig(fig)
 
 
-def _page_death_causes(pdf, logger):
+def _page_death_causes(pdf, logger, bucket=100):
+    """Skumulowany udział przyczyn śmierci w czasie: jeden słupek na `bucket` epizodów,
+    wysokość zawsze 100%, segmenty kolorów = odsetek danej przyczyny w tej grupie."""
     fig = _new_page()
-    fig.suptitle("Przyczyny śmierci", fontsize=15, fontweight="bold")
+    fig.suptitle("Przyczyny śmierci w czasie", fontsize=15, fontweight="bold")
 
-    causes = [r["death_cause"] for r in logger.rows if r.get("death_cause")]
-    if not causes:
+    rows = logger.rows
+    if not any(r.get("death_cause") for r in rows):
         fig.text(0.5, 0.5, "Brak zarejestrowanych przyczyn śmierci.",
                  ha="center", fontsize=12)
         pdf.savefig(fig)
         return
 
-    # Stały porządek + kolory + polskie etykiety; nieznane przyczyny trafiają na koniec.
-    order = ["enemy", "wall", "starvation", "truncated"]
-    labels_pl = {"enemy": "wróg", "wall": "ściana",
-                 "starvation": "głód", "truncated": "ucięty (limit)"}
-    colors = {"enemy": "tab:red", "wall": "tab:blue",
-              "starvation": "tab:orange", "truncated": "tab:gray"}
+    # Stały porządek stosu + kolory + polskie etykiety; nieznane przyczyny na końcu.
+    order = ["wall", "starvation", "enemy", "truncated"]
+    labels_pl = {"wall": "ściana", "starvation": "głód",
+                 "enemy": "wróg", "truncated": "ucięty (limit)"}
+    colors = {"wall": "tab:blue", "starvation": "tab:orange",
+              "enemy": "tab:red", "truncated": "tab:gray"}
+    extra = sorted({r["death_cause"] for r in rows
+                    if r.get("death_cause") and r["death_cause"] not in order})
+    causes = order + extra
 
-    counts = {}
+    # Grupowanie po `bucket` epizodów (wiersze są w kolejności epizodów).
+    centers, labels, frac = [], [], {c: [] for c in causes}
+    for i in range(0, len(rows), bucket):
+        chunk = rows[i:i + bucket]
+        counts = {c: 0 for c in causes}
+        total = 0
+        for r in chunk:
+            dc = r.get("death_cause")
+            if dc:
+                counts[dc] = counts.get(dc, 0) + 1
+                total += 1
+        for c in causes:
+            frac[c].append(100.0 * counts[c] / total if total else 0.0)
+        centers.append(i // bucket)
+        labels.append(str(min(i + bucket, len(rows))))  # górna granica epizodu w grupie
+
+    ax = fig.add_axes([0.10, 0.30, 0.80, 0.52])
+    import numpy as _np
+    x = _np.arange(len(centers))
+    bottom = _np.zeros(len(centers))
     for c in causes:
-        counts[c] = counts.get(c, 0) + 1
-    total = sum(counts.values())
-    present = [c for c in order if c in counts] + [c for c in counts if c not in order]
-    pct = [100.0 * counts[c] / total for c in present]
+        vals = _np.array(frac[c])
+        if vals.sum() == 0:
+            continue
+        ax.bar(x, vals, bottom=bottom, width=0.9,
+               color=colors.get(c, "tab:green"), label=labels_pl.get(c, c),
+               edgecolor="white", linewidth=0.3)
+        bottom += vals
 
-    ax = fig.add_axes([0.12, 0.30, 0.76, 0.52])
-    bars = ax.bar(
-        [labels_pl.get(c, c) for c in present],
-        pct,
-        color=[colors.get(c, "tab:green") for c in present],
-        edgecolor="white",
-    )
-    ax.set_ylabel("% epizodów zakończonych śmiercią")
     ax.set_ylim(0, 100)
-    ax.set_title(f"Rozkład przyczyn śmierci (n = {total} epizodów)", fontsize=11)
-    for b, c in zip(bars, present):
-        h = b.get_height()
-        ax.text(b.get_x() + b.get_width() / 2, h + 1.5,
-                f"{h:.1f}%\n({counts[c]})", ha="center", va="bottom", fontsize=9)
-
+    ax.set_ylabel("% śmierci w grupie")
+    ax.set_xlabel(f"Epizod (grupy po {bucket})")
+    ax.set_title(f"Skład przyczyn śmierci na {bucket} epizodów", fontsize=11)
+    ax.set_xticks(x)
+    step = max(1, len(x) // 15)  # nie zagęszczaj etykiet przy długich runach
+    ax.set_xticklabels(
+        [lab if k % step == 0 else "" for k, lab in enumerate(labels)],
+        rotation=45, fontsize=8,
+    )
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.32),
+              ncol=len(causes), fontsize=9, frameon=False)
     pdf.savefig(fig)
 
 
