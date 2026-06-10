@@ -1,3 +1,4 @@
+import os
 import pygame
 import random
 
@@ -29,7 +30,13 @@ from slither.game.config import (
 
 
 class MainGame:
-    def __init__(self) -> None:
+    def __init__(self, headless: bool = False) -> None:
+        self.headless = headless
+        if headless:
+            # Tryb bez okna i bez limitu FPS — do szybkiego treningu.
+            # Sterowniki dummy muszą być ustawione PRZED pygame.init().
+            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+            os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
         pygame.init()
 
         self.window_dims = WINDOW_DIMS
@@ -130,12 +137,14 @@ class MainGame:
     def play(self, action) -> None:
         if self.quit_game == False:
             self.update(action)
-            self.render()
+            if not self.headless:
+                self.render()
         return self.player.reward, self.game_over, self.player.score
 
     def update(self, action) -> None:
         self.game_over = False
-        self.clock.tick(FPS)
+        if not self.headless:
+            self.clock.tick(FPS)
 
         # Updating window events
         for event in pygame.event.get():

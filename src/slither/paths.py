@@ -11,6 +11,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 ASSETS_DIR = PROJECT_ROOT / "assets"
 MODELS_DIR = PROJECT_ROOT / "models"
+# Raporty per run treningu (każdy run = podkatalog z timestampem).
+# internal_docs/ jest w .gitignore, więc artefakty nie trafiają do repo.
+RUNS_DIR = PROJECT_ROOT / "internal_docs" / "runs"
 
 
 def asset(name: str) -> str:

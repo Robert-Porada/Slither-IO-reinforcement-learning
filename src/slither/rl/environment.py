@@ -9,70 +9,114 @@ silnik gry nie zależy od części uczącej.
 import numpy as np
 
 from slither.game.main_game import MainGame
+from slither.game.config import WINDOW_DIMS, WALL_PADDING
 
-STATE_SIZE = 9
-ACTION_SIZE = 4
+STATE_SIZE = 10
+# Iloczyn kartezjański: 3 ruchy (lewo/prawo/prosto) × 2 boost (off/on) = 6 wzajemnie
+# wykluczających się akcji. Czysty one-hot -> klasyczny dyskretny DQN bez zmian w Bellmanie.
+ACTION_SIZE = 6
+
+# Rozmiar świata (połowa rozpiętości) = położenie ścian: ±(okno + padding).
+# Służy do normalizacji pozycji względnych do ~[-1, 1].
+WORLD_HALF_W = WINDOW_DIMS[0] + WALL_PADDING
+WORLD_HALF_H = WINDOW_DIMS[1] + WALL_PADDING
 
 
 class SlitherEnv:
-    def __init__(self) -> None:
-        self.game = MainGame()
+    def __init__(self, headless: bool = False, max_steps_per_episode=None) -> None:
+        self.game = MainGame(headless=headless)
+        self.max_steps_per_episode = max_steps_per_episode
+        self.steps = 0
 
     def reset(self) -> np.ndarray:
         """Resetuje grę i zwraca stan początkowy."""
         self.game.initialize()
+        self.steps = 0
         return self.get_state()
 
     def step(self, action):
-        """Wykonuje akcję i zwraca (stan, nagroda, koniec_gry, wynik)."""
-        reward, game_over, score = self.game.play(action)
+        """Wykonuje akcję i zwraca (stan, nagroda, koniec_gry, wynik).
+
+        `action` to one-hot długości ACTION_SIZE (=6); dekodujemy go na format
+        silnika gry [lewo, prawo, prosto, boost] — to jedyny punkt styku akcji RL z grą.
+        """
+        reward, game_over, score = self.game.play(self._to_game_action(action))
+        self.steps += 1
         return self.get_state(), reward, game_over, score
 
+    @staticmethod
+    def _to_game_action(action):
+        # idx 0..5 -> ruch = idx % 3 (0=lewo,1=prawo,2=prosto), boost = idx // 3
+        idx = int(np.argmax(action))
+        movement, boost = idx % 3, idx // 3
+        game_action = [0, 0, 0, 0]
+        game_action[movement] = 1
+        game_action[3] = boost
+        return game_action
+
+    @property
+    def episode_frames(self) -> int:
+        """Długość bieżącego epizodu w klatkach (enkapsuluje dostęp do silnika)."""
+        return self.game.player.frame_iteration
+
+    @property
+    def truncated(self) -> bool:
+        """Czy epizod przekroczył limit kroków (time-limit truncation)."""
+        return (
+            self.max_steps_per_episode is not None
+            and self.steps >= self.max_steps_per_episode
+        )
+
     def get_state(self) -> np.ndarray:
+        """Buduje 10-wymiarowy wektor obserwacji, znormalizowany per typ cechy.
+
+        - kąt ruchu jako (sin, cos) — kodowanie cykliczne bez nieciągłości na 0/2π,
+        - pozycje względne (orb / wróg) skalowane rozmiarem świata do ~[-1, 1] ze
+          znakiem (znak = kierunek / kwadrant), z przycięciem,
+        - odległości od 4 ścian w [0, 1] (nieujemne).
+        """
         game = self.game
         state = []
-        # Player movement angle normalized
-        movement_angle_raw = game.player.movement_angle
-        movement_angle_norm = movement_angle_raw / 2 * np.pi
-        state.append(movement_angle_norm)
 
-        # X and Y positions of the closest orb [2 values]
+        # Kąt ruchu jako (sin, cos) — 2 cechy w [-1, 1] (cecha cykliczna).
+        angle = game.player.movement_angle
+        state.append(np.sin(angle))
+        state.append(np.cos(angle))
+
+        # Względna pozycja (x, y) najbliższego orba [2]. closest_orb_pos = rawΔ / WINDOW_DIMS
+        # (z player.py); przeskalowujemy do ~[-1, 1] względem rozmiaru świata.
         closest_orb_pos = game.player.closest_orb_pos
         if closest_orb_pos:
-            closest_orb_1_x = closest_orb_pos[0]
-            closest_orb_1_y = closest_orb_pos[1]
-            state.append(closest_orb_1_x)
-            state.append(closest_orb_1_y)
+            state.append(self._norm_x(closest_orb_pos[0]))
+            state.append(self._norm_y(closest_orb_pos[1]))
         else:
-            state.append(0)
-            state.append(0)
+            state.append(0.0)
+            state.append(0.0)
 
-        # X and Y positions of closest enemy segment [2 values]
+        # Względna pozycja (x, y) najbliższego segmentu wroga [2].
         closest_enemy_segments_pos = game.player.closest_enemy_segments_pos
         if closest_enemy_segments_pos:
-            closest_enemy_segment_1_x = closest_enemy_segments_pos[0]
-            closest_enemy_segment_1_y = closest_enemy_segments_pos[1]
-            state.append(closest_enemy_segment_1_x)
-            state.append(closest_enemy_segment_1_y)
+            state.append(self._norm_x(closest_enemy_segments_pos[0]))
+            state.append(self._norm_y(closest_enemy_segments_pos[1]))
         else:
-            state.append(0)
-            state.append(0)
+            state.append(0.0)
+            state.append(0.0)
 
-        # Player - wall distance for all the walls [4 values]
+        # Odległości od 4 ścian (góra, prawo, lewo, dół) [4], przycięte do [0, 1].
         player_wall_distance = game.player.distance_from_walls
         if player_wall_distance:
-            top_wall_distance = player_wall_distance[0]
-            right_wall_distance = player_wall_distance[1]
-            left_wall_distance = player_wall_distance[2]
-            bottom_wall_distance = player_wall_distance[3]
-            state.append(top_wall_distance)
-            state.append(right_wall_distance)
-            state.append(left_wall_distance)
-            state.append(bottom_wall_distance)
+            for d in player_wall_distance:
+                state.append(float(np.clip(d, 0.0, 1.0)))
         else:
-            state.append(0)
-            state.append(0)
-            state.append(0)
-            state.append(0)
+            state.extend([0.0, 0.0, 0.0, 0.0])
 
         return np.array(state, dtype=float)
+
+    @staticmethod
+    def _norm_x(pos_over_window):
+        # pos_over_window = rawΔx / WINDOW_DIMS[0]  ->  rawΔx / WORLD_HALF_W, przycięte.
+        return float(np.clip(pos_over_window * WINDOW_DIMS[0] / WORLD_HALF_W, -1.0, 1.0))
+
+    @staticmethod
+    def _norm_y(pos_over_window):
+        return float(np.clip(pos_over_window * WINDOW_DIMS[1] / WORLD_HALF_H, -1.0, 1.0))

@@ -11,6 +11,7 @@ internal_docs/
 
 # Local tooling config
 .claude/
+CLAUDE.md
 
 # Trained model checkpoints / training artifacts
 models/

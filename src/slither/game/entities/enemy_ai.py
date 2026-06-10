@@ -3,7 +3,7 @@ import numpy as np
 
 from slither.game.entities.object import Object
 from slither.game.entities.segment import Segment
-from slither.game.config import ENEMY_SEGMENT_FILE_PATH
+from slither.game.config import ENEMY_SEGMENT_FILE_PATH, REWARD_KILL
 
 MAX_COL_CHECK_DISCT = 1000
 
@@ -77,7 +77,7 @@ class Enemy(Object):
         if dist_to_player < MAX_COL_CHECK_DISCT:
             for segment in player.segments:
                 if self.object_hitbox.colliderect(segment.object_hitbox):
-                    player.reward += 10
+                    player.reward += REWARD_KILL
                     return True
         return False
 

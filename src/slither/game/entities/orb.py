@@ -1,5 +1,6 @@
 import pygame
 from slither.game.entities.object import Object
+from slither.game.config import REWARD_ORB
 
 
 class Orb(Object):
@@ -10,6 +11,6 @@ class Orb(Object):
     def update(self, player) -> bool:
         if self.object_hitbox.colliderect(player.object_hitbox):
             player.score += self.r
-            player.reward += 5
+            player.reward += REWARD_ORB
             return True
         return False
