@@ -34,6 +34,9 @@ class Player(Object):
 
         self.reward = 0
         self.frame_iteration = 0
+        # Przyczyna śmierci w ostatniej klatce kończącej epizod: "enemy"/"wall"/"starvation"
+        # (None gdy żyje). Czytane przez SlitherEnv do metryk raportu.
+        self.death_cause = None
 
         self.closest_orbs = []
         self.closest_orb_pos = []
@@ -44,6 +47,7 @@ class Player(Object):
     def update(self, enemies, walls, action: list, orbs) -> bool:
         self.frame_iteration += 1
         self.reward = 0
+        self.death_cause = None
         # action = [left, right, straight, boost] in bool
 
         # find three closest orb local pos
@@ -129,17 +133,20 @@ class Player(Object):
                 for segment in enemy.segments:
                     if self.object_hitbox.colliderect(segment.object_hitbox):
                         self.reward = REWARD_DEATH
+                        self.death_cause = "enemy"
                         return True
         # with walls
         for wall in walls:
             if self.object_hitbox.colliderect(wall.object_hitbox):
                 self.reward = REWARD_DEATH
+                self.death_cause = "wall"
                 return True
         # §4.7: śmierć z głodu — niezależna od obecności wroga. Wcześniej warunek był
         # zagnieżdżony w pętli kolizji z wrogiem (i tylko gdy wróg < MAX_COL_CHECK_DISCT),
         # więc bez wroga w pobliżu epizod mógł trwać w nieskończoność.
         if self.frame_iteration > 300 + self.score * 0.75:
             self.reward = REWARD_DEATH
+            self.death_cause = "starvation"
             return True
         return False
 

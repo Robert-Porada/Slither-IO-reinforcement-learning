@@ -100,6 +100,10 @@ def train(
 
             if game_over or env.truncated:
                 frames = env.episode_frames
+                # Przyczynę śmierci czytamy PRZED resetem (reset tworzy nowego gracza).
+                death_cause = env.death_cause if game_over else (
+                    "truncated" if truncated_only else None
+                )
 
                 # Domknij nagranie zakończonego epizodu przed resetem.
                 if recorder is not None:
@@ -140,6 +144,7 @@ def train(
                     long_memory_loss=long_loss,
                     cumulative_steps=cumulative_steps,
                     truncated=truncated_only,
+                    death_cause=death_cause,
                 )
                 episode_losses = []
 

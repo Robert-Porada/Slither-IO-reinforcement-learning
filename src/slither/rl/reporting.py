@@ -133,6 +133,7 @@ class MetricsLogger:
         "cumulative_steps",
         "elapsed_seconds",
         "truncated",
+        "death_cause",
     ]
 
     def __init__(self) -> None:
@@ -154,6 +155,7 @@ class MetricsLogger:
         long_memory_loss,
         cumulative_steps,
         truncated=False,
+        death_cause=None,
     ) -> None:
         elapsed = time.time() - self._start if self._start is not None else 0.0
         self.rows.append(
@@ -169,6 +171,7 @@ class MetricsLogger:
                 "cumulative_steps": cumulative_steps,
                 "elapsed_seconds": round(elapsed, 2),
                 "truncated": truncated,
+                "death_cause": death_cause,
             }
         )
 
@@ -393,6 +396,49 @@ def _page_results(pdf, logger, summary):
     pdf.savefig(fig)
 
 
+def _page_death_causes(pdf, logger):
+    fig = _new_page()
+    fig.suptitle("Przyczyny śmierci", fontsize=15, fontweight="bold")
+
+    causes = [r["death_cause"] for r in logger.rows if r.get("death_cause")]
+    if not causes:
+        fig.text(0.5, 0.5, "Brak zarejestrowanych przyczyn śmierci.",
+                 ha="center", fontsize=12)
+        pdf.savefig(fig)
+        return
+
+    # Stały porządek + kolory + polskie etykiety; nieznane przyczyny trafiają na koniec.
+    order = ["enemy", "wall", "starvation", "truncated"]
+    labels_pl = {"enemy": "wróg", "wall": "ściana",
+                 "starvation": "głód", "truncated": "ucięty (limit)"}
+    colors = {"enemy": "tab:red", "wall": "tab:blue",
+              "starvation": "tab:orange", "truncated": "tab:gray"}
+
+    counts = {}
+    for c in causes:
+        counts[c] = counts.get(c, 0) + 1
+    total = sum(counts.values())
+    present = [c for c in order if c in counts] + [c for c in counts if c not in order]
+    pct = [100.0 * counts[c] / total for c in present]
+
+    ax = fig.add_axes([0.12, 0.30, 0.76, 0.52])
+    bars = ax.bar(
+        [labels_pl.get(c, c) for c in present],
+        pct,
+        color=[colors.get(c, "tab:green") for c in present],
+        edgecolor="white",
+    )
+    ax.set_ylabel("% epizodów zakończonych śmiercią")
+    ax.set_ylim(0, 100)
+    ax.set_title(f"Rozkład przyczyn śmierci (n = {total} epizodów)", fontsize=11)
+    for b, c in zip(bars, present):
+        h = b.get_height()
+        ax.text(b.get_x() + b.get_width() / 2, h + 1.5,
+                f"{h:.1f}%\n({counts[c]})", ha="center", va="bottom", fontsize=9)
+
+    pdf.savefig(fig)
+
+
 def generate_report(run_dir: Path, run_config: dict, logger: MetricsLogger) -> Path:
     """Zapisuje config.json, metrics.csv i report.pdf w katalogu runu. Zwraca ścieżkę PDF."""
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -409,5 +455,6 @@ def generate_report(run_dir: Path, run_config: dict, logger: MetricsLogger) -> P
         _page_config(pdf, run_config)
         _page_curves(pdf, logger)
         _page_results(pdf, logger, summary)
+        _page_death_causes(pdf, logger)
 
     return pdf_path

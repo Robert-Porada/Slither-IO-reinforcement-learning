@@ -16,10 +16,15 @@ STATE_SIZE = 10
 # wykluczających się akcji. Czysty one-hot -> klasyczny dyskretny DQN bez zmian w Bellmanie.
 ACTION_SIZE = 6
 
-# §4.6 (krok 1): mały człon naprowadzający na jedzenie. r = k·cos(θ) między wektorem
-# ruchu a kierunkiem do najbliższego orba: + za ruch w jego stronę, − za oddalanie się.
-# k celowo małe — suma za epizod (~250 klatek) ma być rzędu ±1-2, czyli ≪ |REWARD_DEATH|,
-# żeby naprowadzało eksplorację, ale nie konkurowało z przeżyciem / jedzeniem.
+# §4.6: człon naprowadzający na jedzenie. Koło wokół agenta dzielimy na 10 kawałków
+# po 36° („pizza"), wyśrodkowanych na kierunku ruchu. Nagroda zależy od tego, w którym
+# kawałku leży najbliższy orb względem |θ| (kąt między ruchem a kierunkiem do orba):
+#   przód             |θ| ≤ 18°       -> +2k  (kawałek przed agentem)
+#   sąsiednie L/P      18° < |θ| ≤ 54°  -> +k   (po jednym z każdej strony)
+#   neutralne          54° < |θ| ≤ 126° ->  0   (po dwa z każdej strony, 4 kawałki)
+#   tylne              |θ| > 126°       -> -2k  (3 kawałki — negacja przodu)
+# Wariant dyskretny (zamiast ciągłego cos θ) daje ostrzejszy sygnał „zawróć", gdy agent
+# ucieka od jedzenia — model uczył się obracać o 180° w kółko przy płynnym cos.
 ALIGN_REWARD_COEF = 0.01
 
 # Rozmiar świata (połowa rozpiętości) = położenie ścian: ±(okno + padding).
@@ -55,11 +60,11 @@ class SlitherEnv:
         return self.get_state(), reward, game_over, score
 
     def _alignment_reward(self) -> float:
-        """k·cos(θ) między wektorem ruchu a kierunkiem do najbliższego orba (§4.6).
+        """Dyskretna nagroda „pizza" za kierunek do najbliższego orba (§4.6).
 
-        + gdy gracz porusza się w stronę orba, − gdy się oddala, 0 gdy prostopadle
-        lub brak orba. Wektor ruchu jest jednostkowy, więc normalizujemy tylko kierunek
-        do orba.
+        |θ| = kąt między (jednostkowym) wektorem ruchu a kierunkiem do orba. Mapujemy go
+        na 10 kawałków po 36°: przód +2k, sąsiednie ±k, neutralne 0, tylne −2k.
+        0 gdy brak orba lub orb dokładnie w punkcie gracza.
         """
         orb = self.game.player.closest_orb_pos
         if not orb:
@@ -69,8 +74,22 @@ class SlitherEnv:
         if norm == 0.0:
             return 0.0
         vx, vy = self.game.player.movement_vector
-        align = (vx * ox + vy * oy) / norm
-        return ALIGN_REWARD_COEF * align
+        cos_theta = float(np.clip((vx * ox + vy * oy) / norm, -1.0, 1.0))
+        angle = float(np.degrees(np.arccos(cos_theta)))  # |θ| ∈ [0, 180]
+
+        k = ALIGN_REWARD_COEF
+        if angle <= 18.0:
+            return 2.0 * k
+        if angle <= 54.0:
+            return k
+        if angle <= 126.0:
+            return 0.0
+        return -2.0 * k
+
+    @property
+    def death_cause(self):
+        """Przyczyna śmierci ostatniej klatki ("enemy"/"wall"/"starvation") lub None."""
+        return self.game.player.death_cause
 
     @staticmethod
     def _to_game_action(action):
