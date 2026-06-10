@@ -9,6 +9,10 @@ BATCH_SIZE = 128
 
 LR = 0.001
 
+# Harmonogram eksploracji ε-greedy: ε = EPS_START − liczba_gier, próg = randint(0, EPS_THRESHOLD).
+EPS_START = 500
+EPS_THRESHOLD = 700
+
 
 class Agent:
     def __init__(self) -> None:
@@ -28,16 +32,16 @@ class Agent:
         else:
             mini_sample = self.memory
         states, actions, rewards, next_states, game_overs = zip(*mini_sample)
-        self.trainer.train_step(states, actions, rewards, next_states, game_overs)
+        return self.trainer.train_step(states, actions, rewards, next_states, game_overs)
 
     def train_short_memory(self, state, action, reward, next_state, game_over):
-        self.trainer.train_step(state, action, reward, next_state, game_over)
+        return self.trainer.train_step(state, action, reward, next_state, game_over)
 
     def get_action(self, state):
         # Exploration exploitation tradeoff
-        self.epsilon = 500 - self.number_of_games
+        self.epsilon = EPS_START - self.number_of_games
         final_move = [0, 0, 0, 0]
-        if random.randint(0, 700) < self.epsilon:
+        if random.randint(0, EPS_THRESHOLD) < self.epsilon:
             move = random.randint(0, 2)
             final_move[move] = 1
             final_move[3] = random.randint(0, 1)

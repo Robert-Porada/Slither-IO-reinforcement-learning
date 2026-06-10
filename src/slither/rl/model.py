@@ -18,7 +18,13 @@ class Linear_Qnet(nn.Module):
         x = F.relu(self.linear2(x))
         x = self.linear3(x)
         return x
-    
+
+    def layer_sizes(self):
+        """Rozmiary warstw [wejście, ukryte..., wyjście] — np. do raportu konfiguracji."""
+        linears = [m for m in self.children() if isinstance(m, nn.Linear)]
+        return [linears[0].in_features] + [l.out_features for l in linears]
+
+
     def save(self, filename="model.pth"):
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
         file_name = MODELS_DIR / filename
@@ -76,3 +82,4 @@ class QTrainer:
         loss = self.loss(target, pred)
         loss.backward()
         self.optimizer.step()
+        return loss.item()

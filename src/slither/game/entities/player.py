@@ -3,7 +3,7 @@ import numpy as np
 
 from slither.game.entities.object import Object
 from slither.game.entities.segment import Segment
-from slither.game.config import PLAYER_SEGMENT_FILE_PATH
+from slither.game.config import PLAYER_SEGMENT_FILE_PATH, REWARD_DEATH
 
 MAX_COL_CHECK_DISCT = 1000
 WINDOW_DIMS = (1024, 768)
@@ -132,12 +132,12 @@ class Player(Object):
                         self.object_hitbox.colliderect(segment.object_hitbox)
                         or self.frame_iteration > 300 + self.score * 0.75
                     ):
-                        self.reward = -10
+                        self.reward = REWARD_DEATH
                         return True
         # with walls
         for wall in walls:
             if self.object_hitbox.colliderect(wall.object_hitbox):
-                self.reward = -10
+                self.reward = REWARD_DEATH
                 return True
         return False
 

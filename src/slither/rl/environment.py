@@ -15,18 +15,35 @@ ACTION_SIZE = 4
 
 
 class SlitherEnv:
-    def __init__(self) -> None:
-        self.game = MainGame()
+    def __init__(self, headless: bool = False, max_steps_per_episode=None) -> None:
+        self.game = MainGame(headless=headless)
+        self.max_steps_per_episode = max_steps_per_episode
+        self.steps = 0
 
     def reset(self) -> np.ndarray:
         """Resetuje grę i zwraca stan początkowy."""
         self.game.initialize()
+        self.steps = 0
         return self.get_state()
 
     def step(self, action):
         """Wykonuje akcję i zwraca (stan, nagroda, koniec_gry, wynik)."""
         reward, game_over, score = self.game.play(action)
+        self.steps += 1
         return self.get_state(), reward, game_over, score
+
+    @property
+    def episode_frames(self) -> int:
+        """Długość bieżącego epizodu w klatkach (enkapsuluje dostęp do silnika)."""
+        return self.game.player.frame_iteration
+
+    @property
+    def truncated(self) -> bool:
+        """Czy epizod przekroczył limit kroków (time-limit truncation)."""
+        return (
+            self.max_steps_per_episode is not None
+            and self.steps >= self.max_steps_per_episode
+        )
 
     def get_state(self) -> np.ndarray:
         game = self.game

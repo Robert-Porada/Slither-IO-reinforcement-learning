@@ -21,6 +21,12 @@ NUM_OF_ENEMIES = 3
 WALL_HEIGHT = 20
 WALL_PADDING = 70
 
+# Nagrody RL (kształtowanie sygnału uczącego). Trzymane tutaj, bo encje gry nie
+# mogą importować z rl/, a raport (strona rl) i tak może importować z game/.
+REWARD_ORB = 5      # zjedzenie orba
+REWARD_KILL = 10    # zabicie przeciwnika
+REWARD_DEATH = -10  # śmierć (kolizja ze ścianą / przeciwnikiem / głodzenie)
+
 PLAYER_SEGMENT_FILE_PATH = asset("main_body.png")
 ENEMY_SEGMENT_FILE_PATH = asset("main_body_enemy.png")
 WALL_FILE_PATH = asset("wall.png")
