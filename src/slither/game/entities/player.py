@@ -127,11 +127,7 @@ class Player(Object):
             ) ** (1 / 2)
             if dist_to_enemy < MAX_COL_CHECK_DISCT:
                 for segment in enemy.segments:
-                    # player is killed on collision or dies of starvation
-                    if (
-                        self.object_hitbox.colliderect(segment.object_hitbox)
-                        or self.frame_iteration > 300 + self.score * 0.75
-                    ):
+                    if self.object_hitbox.colliderect(segment.object_hitbox):
                         self.reward = REWARD_DEATH
                         return True
         # with walls
@@ -139,6 +135,12 @@ class Player(Object):
             if self.object_hitbox.colliderect(wall.object_hitbox):
                 self.reward = REWARD_DEATH
                 return True
+        # §4.7: śmierć z głodu — niezależna od obecności wroga. Wcześniej warunek był
+        # zagnieżdżony w pętli kolizji z wrogiem (i tylko gdy wróg < MAX_COL_CHECK_DISCT),
+        # więc bez wroga w pobliżu epizod mógł trwać w nieskończoność.
+        if self.frame_iteration > 300 + self.score * 0.75:
+            self.reward = REWARD_DEATH
+            return True
         return False
 
     def render(self, window: object, camera: object) -> None:
