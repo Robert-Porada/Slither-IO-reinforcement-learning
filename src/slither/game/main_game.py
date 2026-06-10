@@ -1,4 +1,5 @@
 import os
+import numpy as np
 import pygame
 import random
 
@@ -227,6 +228,19 @@ class MainGame:
 
         # Updating camera
         self.camera.update(self.player.object_hitbox.x, self.player.object_hitbox.y)
+
+    def capture_frame(self) -> np.ndarray:
+        """Renderuje bieżącą klatkę i zwraca ją jako tablicę RGB (H, W, 3) uint8.
+
+        Działa też w headless: pod sterownikiem `dummy` `render()` rysuje na powierzchnię
+        w pamięci (`self.window`), a `surfarray` odczytuje jej piksele (mimo braku okna).
+        W `play()` render jest w headless pomijany, więc tu wołamy go jawnie.
+        Kosztowne — wołane tylko dla nagrywanych epizodów.
+        """
+        self.render()
+        # surfarray.array3d zwraca (W, H, 3) w kolejności (x, y) — transponujemy do (H, W, 3).
+        arr = pygame.surfarray.array3d(self.window)
+        return np.transpose(arr, (1, 0, 2)).astype(np.uint8)
 
     def render(self) -> None:
         self.window.fill(self.window_color)

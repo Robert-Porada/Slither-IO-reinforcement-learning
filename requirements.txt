@@ -1,5 +1,7 @@
 # torch is a CUDA build, served from the PyTorch index (not PyPI):
 --extra-index-url https://download.pytorch.org/whl/cu126
+imageio==2.34.1
+imageio-ffmpeg==0.6.0
 ipython==8.12.3
 matplotlib==3.8.4
 numpy==2.2.6
