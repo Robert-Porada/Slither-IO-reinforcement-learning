@@ -2,7 +2,8 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import torch.nn.functional as F
-import os 
+
+from slither.paths import MODELS_DIR
 
 
 class Linear_Qnet(nn.Module):
@@ -19,13 +20,13 @@ class Linear_Qnet(nn.Module):
         return x
     
     def save(self, filename="model.pth"):
-        model_folder_path = './model'
-        if not os.path.exists(model_folder_path):
-            os.makedirs(model_folder_path)
-        file_name = os.path.join(model_folder_path, filename)
+        MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        file_name = MODELS_DIR / filename
         torch.save(self.state_dict(), file_name)
-    
-    def load(self, filepath="./model/model.pth"):
+
+    def load(self, filepath=None):
+        if filepath is None:
+            filepath = MODELS_DIR / "model.pth"
         self.load_state_dict(torch.load(filepath))
         self.eval()
 

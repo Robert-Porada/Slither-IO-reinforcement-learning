@@ -1,6 +1,6 @@
 import pygame
 
-from object import Object
+from slither.game.entities.object import Object
 
 class Wall(Object):
     def __init__(self, x, y, w, h, texture_path) -> None:

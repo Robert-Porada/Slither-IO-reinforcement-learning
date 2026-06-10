@@ -1,5 +1,5 @@
 import pygame
-from object import Object
+from slither.game.entities.object import Object
 
 
 class Orb(Object):

@@ -1,8 +1,9 @@
 import pygame
 import numpy as np
 
-from object import Object
-from segment import Segment
+from slither.game.entities.object import Object
+from slither.game.entities.segment import Segment
+from slither.game.config import PLAYER_SEGMENT_FILE_PATH
 
 MAX_COL_CHECK_DISCT = 1000
 WINDOW_DIMS = (1024, 768)
@@ -187,7 +188,7 @@ class Player(Object):
                 new_y,
                 self.w,
                 self.h,
-                "resource/main_body.png",
+                PLAYER_SEGMENT_FILE_PATH,
             )
             self.segments.append(new_segment)
         elif self.score // 100 + self.min_snake_len < len(self.segments):

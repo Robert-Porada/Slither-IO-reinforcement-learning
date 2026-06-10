@@ -1,42 +1,31 @@
 import pygame
 import random
 
-from player import Player
-from orb import Orb
-from camera import Camera
-from enemy_ai import Enemy
-from font_render import FontRenderer
-from walls import Wall
-
-BACKGROUND_COLOR = (40, 60, 60)
-WINDOW_DIMS = (1024, 768)
-
-START_WIDTH = 50
-START_HEIGHT = 50
-
-PLAYER_START_POS_X = 0
-PLAYER_START_POS_Y = 0
-
-FPS = 120
-NUM_ORBS = 100
-MIN_ORB_SIZE = 10
-MAX_ORB_SIZE = 40
-
-NUM_OF_ENEMIES = 3
-
-WALL_HEIGHT = 20
-WALL_PADDING = 70
-
-PLAYER_SEGMENT_FILE_PATH = "resource/main_body.png"
-ENEMY_SEGMENT_FILE_PATH = "resource/main_body_enemy.png"
-WALL_FILE_PATH = "resource/wall.png"
-
-orb_color_texture_paths = [
-    "resource/Orb_dark_blue.png",
-    "resource/Orb_light_blue.png",
-    "resource/Orb_Pink.png",
-    "resource/Orb_teal.png",
-]
+from slither.game.entities.player import Player
+from slither.game.entities.orb import Orb
+from slither.game.camera import Camera
+from slither.game.entities.enemy_ai import Enemy
+from slither.game.font_render import FontRenderer
+from slither.game.entities.walls import Wall
+from slither.game.config import (
+    BACKGROUND_COLOR,
+    WINDOW_DIMS,
+    START_WIDTH,
+    START_HEIGHT,
+    PLAYER_START_POS_X,
+    PLAYER_START_POS_Y,
+    FPS,
+    NUM_ORBS,
+    MIN_ORB_SIZE,
+    MAX_ORB_SIZE,
+    NUM_OF_ENEMIES,
+    WALL_HEIGHT,
+    WALL_PADDING,
+    PLAYER_SEGMENT_FILE_PATH,
+    ENEMY_SEGMENT_FILE_PATH,
+    WALL_FILE_PATH,
+    orb_color_texture_paths,
+)
 
 
 class MainGame:
