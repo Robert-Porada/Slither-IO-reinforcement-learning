@@ -8,3 +8,9 @@ dist/
 
 # Locally-generated docs/notes that should not be committed
 internal_docs/
+
+# Local tooling config
+.claude/
+
+# Trained model checkpoints / training artifacts
+models/
