@@ -16,6 +16,12 @@ STATE_SIZE = 10
 # wykluczających się akcji. Czysty one-hot -> klasyczny dyskretny DQN bez zmian w Bellmanie.
 ACTION_SIZE = 6
 
+# §4.6 (krok 1): mały człon naprowadzający na jedzenie. r = k·cos(θ) między wektorem
+# ruchu a kierunkiem do najbliższego orba: + za ruch w jego stronę, − za oddalanie się.
+# k celowo małe — suma za epizod (~250 klatek) ma być rzędu ±1-2, czyli ≪ |REWARD_DEATH|,
+# żeby naprowadzało eksplorację, ale nie konkurowało z przeżyciem / jedzeniem.
+ALIGN_REWARD_COEF = 0.01
+
 # Rozmiar świata (połowa rozpiętości) = położenie ścian: ±(okno + padding).
 # Służy do normalizacji pozycji względnych do ~[-1, 1].
 WORLD_HALF_W = WINDOW_DIMS[0] + WALL_PADDING
@@ -42,7 +48,29 @@ class SlitherEnv:
         """
         reward, game_over, score = self.game.play(self._to_game_action(action))
         self.steps += 1
+        # Człon naprowadzający dokładamy tylko na krokach „żywych" — krok śmierci
+        # zostaje czystym REWARD_DEATH.
+        if not game_over:
+            reward += self._alignment_reward()
         return self.get_state(), reward, game_over, score
+
+    def _alignment_reward(self) -> float:
+        """k·cos(θ) między wektorem ruchu a kierunkiem do najbliższego orba (§4.6).
+
+        + gdy gracz porusza się w stronę orba, − gdy się oddala, 0 gdy prostopadle
+        lub brak orba. Wektor ruchu jest jednostkowy, więc normalizujemy tylko kierunek
+        do orba.
+        """
+        orb = self.game.player.closest_orb_pos
+        if not orb:
+            return 0.0
+        ox, oy = orb[0], orb[1]
+        norm = float(np.hypot(ox, oy))
+        if norm == 0.0:
+            return 0.0
+        vx, vy = self.game.player.movement_vector
+        align = (vx * ox + vy * oy) / norm
+        return ALIGN_REWARD_COEF * align
 
     @staticmethod
     def _to_game_action(action):
