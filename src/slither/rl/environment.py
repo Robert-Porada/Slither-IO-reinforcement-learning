@@ -54,6 +54,14 @@ class SlitherEnv:
         game_action[3] = boost
         return game_action
 
+    def capture_frame(self) -> np.ndarray:
+        """Zwraca bieżącą klatkę gry jako RGB (H, W, 3) — do nagrywania epizodu.
+
+        Env jest jedynym stykiem gra<->RL, więc dostęp do klatek przechodzi tędy,
+        zamiast sięgać do `self.game` z pętli treningu.
+        """
+        return self.game.capture_frame()
+
     @property
     def episode_frames(self) -> int:
         """Długość bieżącego epizodu w klatkach (enkapsuluje dostęp do silnika)."""

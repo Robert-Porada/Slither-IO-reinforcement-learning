@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from slither.rl.agent import Agent, EXPLORATION_FRACTION
 from slither.rl.environment import SlitherEnv
 from slither.rl.plot_helper import plot
+from slither.rl.recording import EpisodeRecorder, should_record
 from slither.rl.reporting import (
     MetricsLogger,
     build_run_config,
@@ -22,7 +23,14 @@ from slither.rl.reporting import (
 )
 
 
-def train(episodes=None, headless=False, max_steps_per_episode=2000):
+def train(
+    episodes=None,
+    headless=False,
+    max_steps_per_episode=2000,
+    record_every=0,
+    record_fps=30,
+    record_downscale=2,
+):
     plot_scores = []
     plot_mean_scores = []
     total_score = 0
@@ -39,13 +47,29 @@ def train(episodes=None, headless=False, max_steps_per_episode=2000):
         "headless": headless,
         "episodes": episodes,
         "max_steps_per_episode": max_steps_per_episode,
+        "record_every": record_every,
+        "record_fps": record_fps,
+        "record_downscale": record_downscale,
     }
     run_config = build_run_config(agent, env, run_params)
     logger = MetricsLogger()
     logger.start()
 
+    # Katalog runu tworzymy na starcie (a nie w finally) — nagrania trafiają do
+    # run_dir/recordings/ już w trakcie treningu; raport dostanie ten sam run_dir.
+    run_dir = new_run_dir()
+
+    def open_recorder(episode_1based):
+        """Otwiera recorder dla danego epizodu albo None, gdy nie ma go nagrywać."""
+        if not should_record(episode_1based, record_every):
+            return None
+        path = run_dir / "recordings" / f"ep{episode_1based:05d}.mp4"
+        print(f"[recording] Nagrywam epizod {episode_1based} -> {path}")
+        return EpisodeRecorder(path, fps=record_fps, downscale=record_downscale)
+
     cumulative_steps = 0
     episode_losses = []  # straty short-memory w obrębie bieżącego epizodu
+    recorder = open_recorder(1)  # number_of_games==0 -> rozgrywany epizod to nr 1
 
     try:
         while True:
@@ -55,6 +79,9 @@ def train(episodes=None, headless=False, max_steps_per_episode=2000):
             # perform move and observe new state
             state_new, reward, game_over, score = env.step(final_move)
             cumulative_steps += 1
+
+            if recorder is not None:
+                recorder.add_frame(env.capture_frame())
 
             # train short memory
             loss = agent.train_short_memory(
@@ -73,6 +100,12 @@ def train(episodes=None, headless=False, max_steps_per_episode=2000):
 
             if game_over or env.truncated:
                 frames = env.episode_frames
+
+                # Domknij nagranie zakończonego epizodu przed resetem.
+                if recorder is not None:
+                    recorder.close()
+                    recorder = None
+
                 state_old = env.reset()
                 agent.number_of_games += 1
                 long_loss = agent.train_long_memory()
@@ -115,10 +148,15 @@ def train(episodes=None, headless=False, max_steps_per_episode=2000):
 
                 if episodes is not None and agent.number_of_games >= episodes:
                     break
+
+                # Po inkrementacji number_of_games to numer właśnie ukończonego epizodu;
+                # kolejny rozgrywany epizod ma numer number_of_games + 1.
+                recorder = open_recorder(agent.number_of_games + 1)
     except KeyboardInterrupt:
         print("\nPrzerwano (Ctrl+C) — generuję raport z danych zebranych do tej pory.")
     finally:
-        run_dir = new_run_dir()
+        if recorder is not None:
+            recorder.close()
         pdf_path = generate_report(run_dir, run_config, logger)
         print(f"Raport zapisany: {pdf_path}")
 
@@ -142,10 +180,31 @@ if __name__ == "__main__":
         default=2000,
         help="Bezpiecznik: ucięcie epizodu po N krokach (truncation). Domyślnie 2000.",
     )
+    parser.add_argument(
+        "--record-every",
+        type=int,
+        default=0,
+        help="Nagraj co N-ty epizod do MP4 (plus epizod 1). 0 = wyłączone (domyślnie).",
+    )
+    parser.add_argument(
+        "--record-fps",
+        type=int,
+        default=30,
+        help="Liczba klatek/s nagrania (tempo odtwarzania). Domyślnie 30.",
+    )
+    parser.add_argument(
+        "--record-downscale",
+        type=int,
+        default=2,
+        help="Całkowity współczynnik pomniejszenia nagrania (2 = 1024x768 -> 512x384). Domyślnie 2.",
+    )
     args = parser.parse_args()
     episodes = args.episodes if args.episodes > 0 else None  # 0 -> bez limitu
     train(
         episodes=episodes,
         headless=args.headless,
         max_steps_per_episode=args.max_steps_per_episode,
+        record_every=args.record_every,
+        record_fps=args.record_fps,
+        record_downscale=args.record_downscale,
     )
