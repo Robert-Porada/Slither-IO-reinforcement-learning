@@ -37,7 +37,7 @@ from slither.game.config import (
     NUM_OF_ENEMIES,
     WINDOW_DIMS,
 )
-from slither.rl.agent import MAX_MEMORY, BATCH_SIZE, LR, EPS_START, EPS_THRESHOLD
+from slither.rl.agent import MAX_MEMORY, BATCH_SIZE, LR, EPS_MAX, EPS_MIN, EXPLORATION_FRACTION
 from slither.rl.environment import STATE_SIZE, ACTION_SIZE
 
 A4_PORTRAIT = (8.27, 11.69)  # cale
@@ -89,7 +89,10 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
             "max_memory": MAX_MEMORY,
             "optimizer": "Adam",
             "loss": "MSE",
-            "epsilon_schedule": f"ε = {EPS_START} − liczba_gier, próg = randint(0, {EPS_THRESHOLD})",
+            "epsilon_schedule": (
+                f"ε: liniowo {EPS_MAX}→{EPS_MIN} przez {agent.exploration_episodes} "
+                f"epizodów ({int(EXPLORATION_FRACTION * 100)}% treningu), potem {EPS_MIN}"
+            ),
         },
         "rewards": {
             "orb": REWARD_ORB,

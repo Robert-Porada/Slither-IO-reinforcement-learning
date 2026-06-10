@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from slither.rl.agent import Agent
+from slither.rl.agent import Agent, EXPLORATION_FRACTION
 from slither.rl.environment import SlitherEnv
 from slither.rl.plot_helper import plot
 from slither.rl.reporting import (
@@ -27,7 +27,11 @@ def train(episodes=None, headless=False, max_steps_per_episode=2000):
     plot_mean_scores = []
     total_score = 0
     record = 0
-    agent = Agent()
+    # Faza eksploracji = EXPLORATION_FRACTION całości (gdy znamy liczbę epizodów).
+    exploration_episodes = (
+        int(EXPLORATION_FRACTION * episodes) if episodes is not None else None
+    )
+    agent = Agent(exploration_episodes=exploration_episodes)
     env = SlitherEnv(headless=headless, max_steps_per_episode=max_steps_per_episode)
     state_old = env.reset()
 
@@ -124,8 +128,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--episodes",
         type=int,
-        default=None,
-        help="Liczba epizodów do rozegrania. Brak = bez limitu (kończ Ctrl+C).",
+        default=1000,
+        help="Liczba epizodów do rozegrania. 0 = bez limitu (kończ Ctrl+C).",
     )
     parser.add_argument(
         "--headless",
@@ -139,8 +143,9 @@ if __name__ == "__main__":
         help="Bezpiecznik: ucięcie epizodu po N krokach (truncation). Domyślnie 2000.",
     )
     args = parser.parse_args()
+    episodes = args.episodes if args.episodes > 0 else None  # 0 -> bez limitu
     train(
-        episodes=args.episodes,
+        episodes=episodes,
         headless=args.headless,
         max_steps_per_episode=args.max_steps_per_episode,
     )
