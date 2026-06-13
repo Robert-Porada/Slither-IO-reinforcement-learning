@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from slither.rl.agent import Agent, EXPLORATION_FRACTION
-from slither.rl.environment import SlitherEnv
+from slither.rl.environment import SlitherEnv, ACTION_SIZE
 from slither.rl.plot_helper import plot
 from slither.rl.recording import EpisodeRecorder, should_record
 from slither.rl.reporting import (
@@ -21,6 +21,11 @@ from slither.rl.reporting import (
     generate_report,
     new_run_dir,
 )
+
+
+def _mean_or_none(xs):
+    """Średnia listy albo None dla pustej — wspólny wzorzec metryk per epizod."""
+    return sum(xs) / len(xs) if xs else None
 
 
 def train(
@@ -69,12 +74,15 @@ def train(
 
     cumulative_steps = 0
     episode_losses = []  # straty short-memory w obrębie bieżącego epizodu
+    episode_action_counts = [0] * ACTION_SIZE  # rozkład wybranych akcji w epizodzie (diagnostyka kolapsu argmax)
+    episode_q_values = []  # śr. max Q(s',·) z kroków short-memory (diagnostyka przeszacowania)
     recorder = open_recorder(1)  # number_of_games==0 -> rozgrywany epizod to nr 1
 
     try:
         while True:
             # get move based on state
             final_move = agent.get_action(state_old)
+            episode_action_counts[final_move.index(1)] += 1  # one-hot -> indeks akcji
 
             # perform move and observe new state
             state_new, reward, game_over, score = env.step(final_move)
@@ -89,6 +97,9 @@ def train(
             )
             if loss is not None:
                 episode_losses.append(loss)
+            # Wartość bootstrapu max Q(s',·) z tego kroku (None na krokach terminalnych).
+            if agent.trainer.last_max_q is not None:
+                episode_q_values.append(agent.trainer.last_max_q)
 
             # remember
             agent.remember(state_old, final_move, reward, state_new, game_over)
@@ -100,6 +111,7 @@ def train(
 
             if game_over or env.truncated:
                 frames = env.episode_frames
+                orbs_eaten = env.orbs_eaten  # czytamy PRZED resetem (reset tworzy nowego gracza)
                 # Przyczynę śmierci czytamy PRZED resetem (reset tworzy nowego gracza).
                 death_cause = env.death_cause if game_over else (
                     "truncated" if truncated_only else None
@@ -128,11 +140,8 @@ def train(
                 mean_score = total_score / agent.number_of_games
                 plot_mean_scores.append(mean_score)
 
-                mean_loss = (
-                    sum(episode_losses) / len(episode_losses)
-                    if episode_losses
-                    else None
-                )
+                mean_loss = _mean_or_none(episode_losses)
+                mean_max_q = _mean_or_none(episode_q_values)
                 logger.log_episode(
                     episode=agent.number_of_games,
                     score=score,
@@ -145,8 +154,13 @@ def train(
                     cumulative_steps=cumulative_steps,
                     truncated=truncated_only,
                     death_cause=death_cause,
+                    orbs_eaten=orbs_eaten,
+                    action_counts=list(episode_action_counts),
+                    mean_max_q=mean_max_q,
                 )
                 episode_losses = []
+                episode_action_counts = [0] * ACTION_SIZE
+                episode_q_values = []
 
                 if not headless:
                     plot(plot_scores, plot_mean_scores)

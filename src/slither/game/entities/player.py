@@ -3,7 +3,12 @@ import numpy as np
 
 from slither.game.entities.object import Object
 from slither.game.entities.segment import Segment
-from slither.game.config import PLAYER_SEGMENT_FILE_PATH, REWARD_DEATH
+from slither.game.config import (
+    PLAYER_SEGMENT_FILE_PATH,
+    REWARD_DEATH,
+    STARVATION_BASE_FRAMES,
+    STARVATION_SCORE_COEF,
+)
 
 MAX_COL_CHECK_DISCT = 1000
 WINDOW_DIMS = (1024, 768)
@@ -27,6 +32,7 @@ class Player(Object):
         self.movement_vector = [0, -1]
 
         self.score = 0
+        self.orbs_eaten = 0  # licznik zjedzonych orbów w bieżącym epizodzie (metryka RL)
 
         self.min_snake_len = 4
         self.segment_dis = self.w / 3
@@ -39,7 +45,8 @@ class Player(Object):
         self.death_cause = None
 
         self.closest_orbs = []
-        self.closest_orb_pos = []
+        self.closest_orbs_pos = []  # pozycje względne N najbliższych orbów (N=3)
+        self.closest_orb_pos = []   # najbliższy orb (= closest_orbs_pos[0])
         self.closest_enemy_segments = []
         self.closest_enemy_segments_pos = []
         self.distance_from_walls = []
@@ -144,7 +151,7 @@ class Player(Object):
         # §4.7: śmierć z głodu — niezależna od obecności wroga. Wcześniej warunek był
         # zagnieżdżony w pętli kolizji z wrogiem (i tylko gdy wróg < MAX_COL_CHECK_DISCT),
         # więc bez wroga w pobliżu epizod mógł trwać w nieskończoność.
-        if self.frame_iteration > 300 + self.score * 0.75:
+        if self.frame_iteration > STARVATION_BASE_FRAMES + self.score * STARVATION_SCORE_COEF:
             self.reward = REWARD_DEATH
             self.death_cause = "starvation"
             return True
@@ -203,33 +210,26 @@ class Player(Object):
         elif self.score // 100 + self.min_snake_len < len(self.segments):
             self.segments.pop()
 
-    def find_closest_orbs_local_pos(self, orbs):
-        self.closest_orb = orbs[0]
-        dist = float("INFINITY")
-        for orb in orbs:
-            dist_to_orb = (
-                (orb.object_hitbox.x - self.object_hitbox.x) ** 2
-                + (orb.object_hitbox.y - self.object_hitbox.y) ** 2
-            ) ** (1 / 2)
-            if dist_to_orb < dist:
-                dist = dist_to_orb
-                self.closest_orb = orb
-            self.closest_orb_pos = [
-                (
-                    self.closest_orb.object_hitbox.x
-                    - self.object_hitbox.x
-                    - self.w / 2
-                    - self.closest_orb.r / 2
-                )
+    def find_closest_orbs_local_pos(self, orbs, n=3):
+        """Pozycje względne `n` najbliższych orbów (znormalizowane / WINDOW_DIMS)."""
+        def sq_dist(orb):
+            return (orb.object_hitbox.x - self.object_hitbox.x) ** 2 + (
+                orb.object_hitbox.y - self.object_hitbox.y
+            ) ** 2
+
+        def relative_pos(orb):
+            return [
+                (orb.object_hitbox.x - self.object_hitbox.x - self.w / 2 - orb.r / 2)
                 / WINDOW_DIMS[0],
-                (
-                    self.closest_orb.object_hitbox.y
-                    - self.object_hitbox.y
-                    - self.h / 2
-                    - self.closest_orb.r / 2
-                )
+                (orb.object_hitbox.y - self.object_hitbox.y - self.h / 2 - orb.r / 2)
                 / WINDOW_DIMS[1],
             ]
+
+        nearest = sorted(orbs, key=sq_dist)[:n]
+        self.closest_orbs = nearest
+        self.closest_orbs_pos = [relative_pos(orb) for orb in nearest]
+        # Najbliższy orb (zgodność z dotychczasowymi konsumentami).
+        self.closest_orb_pos = self.closest_orbs_pos[0] if self.closest_orbs_pos else []
 
     def find_closest_enemies_local_pos(self, enemies):
         self.closest_enemy_segment = enemies[0]
