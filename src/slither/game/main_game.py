@@ -171,6 +171,7 @@ class MainGame:
         # Updating orb events
         for orb in self.orbs:
             if orb.update(self.player):
+                self.player.orbs_eaten += 1
                 self.orbs.remove(orb)
                 if len(self.orbs) <= NUM_ORBS:
                     randX = random.randint(

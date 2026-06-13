@@ -11,10 +11,43 @@ import numpy as np
 from slither.game.main_game import MainGame
 from slither.game.config import WINDOW_DIMS, WALL_PADDING
 
-STATE_SIZE = 10
+# 2 (kąt sin/cos) + 6 (3 najbliższe orby × sin,cos kierunku) + 2 (segment wroga) + 4 (ściany) = 14.
+STATE_SIZE = 14
+N_CLOSEST_ORBS = 3
 # Iloczyn kartezjański: 3 ruchy (lewo/prawo/prosto) × 2 boost (off/on) = 6 wzajemnie
 # wykluczających się akcji. Czysty one-hot -> klasyczny dyskretny DQN bez zmian w Bellmanie.
 ACTION_SIZE = 6
+
+# Kanoniczna konwencja akcji w JEDNYM miejscu (źródło prawdy dla dekodowania ORAZ
+# raportowania): indeks = ruch (idx % 3) + boost (idx // 3). Konsumenci (np. reporting.py)
+# importują ACTION_LABELS zamiast re-kodować tę konwencję u siebie.
+MOVEMENT_LABELS = ("lewo", "prawo", "prosto")  # idx % 3
+
+
+def decode_action(idx):
+    """Indeks akcji 0..ACTION_SIZE-1 -> (ruch 0..2, boost 0/1)."""
+    return idx % 3, idx // 3
+
+
+ACTION_LABELS = [
+    MOVEMENT_LABELS[idx % 3] + ("+b" if idx // 3 else "")
+    for idx in range(ACTION_SIZE)
+]
+
+# §4.6: człon naprowadzający na jedzenie. Koło wokół agenta dzielimy na 10 kawałków
+# po 36° („pizza"), wyśrodkowanych na kierunku ruchu. Per orb, wg |θ| (kąt między ruchem
+# a kierunkiem do orba):
+#   przód             |θ| ≤ 18°       -> +2k  (kawałek przed agentem)
+#   sąsiednie L/P      18° < |θ| ≤ 54°  -> +k   (po jednym z każdej strony)
+#   neutralne          54° < |θ| ≤ 126° ->  0   (po dwa z każdej strony, 4 kawałki)
+#   tylne              |θ| > 126°       -> -2k  (3 kawałki — negacja przodu)
+# Bierzemy 3 najbliższe orby i nagrodę = MAX po nich: pizza jest „happy" (dodatnia), gdy
+# CHOĆ JEDEN orb leży w przednich kawałkach; kara (-2k) wchodzi dopiero, gdy żaden orb nie
+# jest w dodatnich kawałkach (i wszystkie są z tyłu). Wariant dyskretny zamiast ciągłego
+# cos θ — model uczył się obracać o 180° w kółko przy płynnym cos.
+# k=0.0025 -> przód ±0.005, sąsiednie ±0.0025, tylne ∓0.005. Skala /20 razem z resztą nagród
+# (orb/kill/śmierć w config.py) — sprowadza błędy TD do O(1), łagodniejszy gradient pod MSE.
+ALIGN_REWARD_COEF = 0.0025
 
 # Rozmiar świata (połowa rozpiętości) = położenie ścian: ±(okno + padding).
 # Służy do normalizacji pozycji względnych do ~[-1, 1].
@@ -42,13 +75,55 @@ class SlitherEnv:
         """
         reward, game_over, score = self.game.play(self._to_game_action(action))
         self.steps += 1
+        # Człon naprowadzający dokładamy tylko na krokach „żywych" — krok śmierci
+        # zostaje czystym REWARD_DEATH.
+        if not game_over:
+            reward += self._alignment_reward()
         return self.get_state(), reward, game_over, score
+
+    def _alignment_reward(self) -> float:
+        """Dyskretna nagroda „pizza" za kierunek do 3 najbliższych orbów (§4.6).
+
+        Per orb mapujemy |θ| (kąt między jednostkowym wektorem ruchu a kierunkiem do orba)
+        na kawałek: przód +2k, sąsiednie ±k, neutralne 0, tylne −2k. Zwracamy MAX po orbach,
+        więc dodatnia gdy choć jeden orb z przodu; kara dopiero gdy żaden nie jest w dodatnich.
+        0 gdy brak orbów.
+        """
+        orbs = self.game.player.closest_orbs_pos
+        if not orbs:
+            return 0.0
+        vx, vy = self.game.player.movement_vector
+        k = ALIGN_REWARD_COEF
+
+        best = None
+        for ox, oy in orbs:
+            norm = float(np.hypot(ox, oy))
+            if norm == 0.0:
+                continue
+            cos_theta = float(np.clip((vx * ox + vy * oy) / norm, -1.0, 1.0))
+            angle = float(np.degrees(np.arccos(cos_theta)))  # |θ| ∈ [0, 180]
+            if angle <= 18.0:
+                r = 2.0 * k
+            elif angle <= 54.0:
+                r = k
+            elif angle <= 126.0:
+                r = 0.0
+            else:
+                r = -2.0 * k
+            best = r if best is None else max(best, r)
+
+        return 0.0 if best is None else best
+
+    @property
+    def death_cause(self):
+        """Przyczyna śmierci ostatniej klatki ("enemy"/"wall"/"starvation") lub None."""
+        return self.game.player.death_cause
 
     @staticmethod
     def _to_game_action(action):
         # idx 0..5 -> ruch = idx % 3 (0=lewo,1=prawo,2=prosto), boost = idx // 3
         idx = int(np.argmax(action))
-        movement, boost = idx % 3, idx // 3
+        movement, boost = decode_action(idx)
         game_action = [0, 0, 0, 0]
         game_action[movement] = 1
         game_action[3] = boost
@@ -68,6 +143,11 @@ class SlitherEnv:
         return self.game.player.frame_iteration
 
     @property
+    def orbs_eaten(self) -> int:
+        """Liczba orbów zjedzonych przez gracza w bieżącym epizodzie."""
+        return self.game.player.orbs_eaten
+
+    @property
     def truncated(self) -> bool:
         """Czy epizod przekroczył limit kroków (time-limit truncation)."""
         return (
@@ -76,11 +156,11 @@ class SlitherEnv:
         )
 
     def get_state(self) -> np.ndarray:
-        """Buduje 10-wymiarowy wektor obserwacji, znormalizowany per typ cechy.
+        """Buduje 14-wymiarowy wektor obserwacji, znormalizowany per typ cechy.
 
         - kąt ruchu jako (sin, cos) — kodowanie cykliczne bez nieciągłości na 0/2π,
-        - pozycje względne (orb / wróg) skalowane rozmiarem świata do ~[-1, 1] ze
-          znakiem (znak = kierunek / kwadrant), z przycięciem,
+        - kierunek do 3 najbliższych orbów jako (sin, cos) — wektor jednostkowy (bez odległości),
+        - pozycja względna wroga skalowana rozmiarem świata do ~[-1, 1] ze znakiem, z przycięciem,
         - odległości od 4 ścian w [0, 1] (nieujemne).
         """
         game = self.game
@@ -91,15 +171,26 @@ class SlitherEnv:
         state.append(np.sin(angle))
         state.append(np.cos(angle))
 
-        # Względna pozycja (x, y) najbliższego orba [2]. closest_orb_pos = rawΔ / WINDOW_DIMS
-        # (z player.py); przeskalowujemy do ~[-1, 1] względem rozmiaru świata.
-        closest_orb_pos = game.player.closest_orb_pos
-        if closest_orb_pos:
-            state.append(self._norm_x(closest_orb_pos[0]))
-            state.append(self._norm_y(closest_orb_pos[1]))
-        else:
-            state.append(0.0)
-            state.append(0.0)
+        # Kierunek do 3 najbliższych orbów jako (sin, cos) [6] — tak jak kąt ruchu, czyste
+        # kodowanie cykliczne kierunku bez nieciągłości. closest_orbs_pos = rawΔ / WINDOW_DIMS
+        # (z player.py); mnożymy z powrotem przez WINDOW_DIMS, by odzyskać nieprzeskalowany
+        # wektor (poprawny kąt mimo różnej skali x/y), i normalizujemy do wektora jednostkowego.
+        # Tracimy odległość, zostaje sam kierunek. Brakujące orby -> (0, 0).
+        orbs_pos = game.player.closest_orbs_pos
+        for i in range(N_CLOSEST_ORBS):
+            if i < len(orbs_pos):
+                dx = orbs_pos[i][0] * WINDOW_DIMS[0]
+                dy = orbs_pos[i][1] * WINDOW_DIMS[1]
+                norm = float(np.hypot(dx, dy))
+                if norm == 0.0:
+                    state.append(0.0)
+                    state.append(0.0)
+                else:
+                    state.append(dy / norm)  # sin
+                    state.append(dx / norm)  # cos
+            else:
+                state.append(0.0)
+                state.append(0.0)
 
         # Względna pozycja (x, y) najbliższego segmentu wroga [2].
         closest_enemy_segments_pos = game.player.closest_enemy_segments_pos

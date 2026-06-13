@@ -1,3 +1,5 @@
+import copy
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -37,7 +39,7 @@ class Linear_Qnet(nn.Module):
         self.eval()
 
 class QTrainer:
-    def __init__(self, model, lr, gamma) -> None:
+    def __init__(self, model, lr, gamma, use_target=False, target_sync_every=1000) -> None:
         self.model = model
         self.lr = lr
         self.gamma = gamma
@@ -46,6 +48,24 @@ class QTrainer:
         # (SmoothL1, beta=1) dusił gradienty do ~1 -> niedouczenie i kolaps argmax (fix 4).
         # Wracamy do MSE; szpice straty zaadresujemy raczej skalowaniem nagród.
         self.loss = nn.MSELoss()
+
+        # §4.5 sieć docelowa: gdy włączona, max Q(s', ·) w celu Bellmana liczy osobna,
+        # okresowo synchronizowana kopia sieci (stabilny, „zamrożony" cel). Gdy wyłączona,
+        # cel liczy sieć online — dokładnie zachowanie sprzed wprowadzenia sieci docelowej.
+        self.use_target = use_target
+        self.target_sync_every = target_sync_every
+        self._learn_steps = 0
+        # Diagnostyka: średnie max_a Q(s', a) (wartość bootstrapu) z ostatniego wywołania
+        # train_step po próbkach nieterminalnych. Sygnał przeszacowania / dryfu Q w czasie
+        # (rośnie monotonicznie → podejrzenie przeszacowania, zob. Double DQN). None, gdy
+        # w wywołaniu były same stany terminalne. Liczone z wartości i tak wyznaczanych
+        # w celu Bellmana — bez dodatkowego forward passa.
+        self.last_max_q = None
+        if self.use_target:
+            self.target_model = copy.deepcopy(model)
+            self.target_model.eval()
+        else:
+            self.target_model = None
 
     def train_step(self, state, action, reward, next_state, game_over):
         state = torch.tensor(state, dtype=torch.float)
@@ -69,13 +89,21 @@ class QTrainer:
         # Cel Bellmana traktujemy jak STAŁĄ etykietę: budujemy go pod no_grad, więc
         # gradient nie przepływa przez cel (ani przez Q(next_state)). pred liczone
         # powyżej, poza blokiem, zachowuje graf — strata uczy tylko predykcji.
+        # Cel liczymy z sieci docelowej (jeśli włączona) albo z sieci online (jeśli nie).
+        q_net = self.target_model if self.use_target else self.model
         with torch.no_grad():
             target = pred.clone()
+            max_qs = []
             for i in range(len(state)):
                 Q_new = reward[i]
                 if not game_over[i]:
-                    Q_new = reward[i] + self.gamma * torch.max(self.model(next_state[i]))
+                    max_q = torch.max(q_net(next_state[i]))
+                    max_qs.append(max_q)
+                    Q_new = reward[i] + self.gamma * max_q
                 target[i][torch.argmax(action[i]).item()] = Q_new
+            # Jeden sync GPU->CPU zamiast jednego na próbkę (hot path): średnia po próbkach
+            # nieterminalnych liczona wektorowo, dopiero potem .item().
+            self.last_max_q = float(torch.stack(max_qs).mean()) if max_qs else None
 
         # 2. q_new = r + y * max(next_predicted q value) --> only if not game over
         # pred.clone()
@@ -85,4 +113,11 @@ class QTrainer:
         loss = self.loss(target, pred)
         loss.backward()
         self.optimizer.step()
+
+        # Twarda synchronizacja sieci docelowej co `target_sync_every` kroków uczenia.
+        if self.use_target:
+            self._learn_steps += 1
+            if self._learn_steps % self.target_sync_every == 0:
+                self.target_model.load_state_dict(self.model.state_dict())
+
         return loss.item()

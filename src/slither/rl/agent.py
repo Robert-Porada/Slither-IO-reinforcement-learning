@@ -8,7 +8,8 @@ from slither.rl.environment import STATE_SIZE, ACTION_SIZE
 MAX_MEMORY = 1_000_000
 BATCH_SIZE = 128
 
-LR = 0.001
+# LR podniesione z 0.001: skala nagród /20 skurczyła gradient, LR to kompensuje.
+LR = 0.0025
 
 # Harmonogram eksploracji ε-greedy: ε maleje liniowo od EPS_MAX do EPS_MIN przez
 # pierwsze `exploration_episodes` gier (domyślnie EXPLORATION_FRACTION całości),
@@ -17,6 +18,11 @@ EPS_MAX = 1.0
 EPS_MIN = 0.05
 EXPLORATION_FRACTION = 0.8
 DEFAULT_EXPLORATION_EPISODES = 400  # fallback, gdy liczba epizodów nieznana (run bez limitu)
+
+# §4.5 sieć docelowa (target network). USE_TARGET_NETWORK=False przywraca wariant
+# z jedną siecią (cel liczony z sieci online) — przełącznik między rozwiązaniami.
+USE_TARGET_NETWORK = True
+TARGET_SYNC_EVERY = 1000  # co ile kroków uczenia kopiować wagi online -> target
 
 
 class Agent:
@@ -27,7 +33,13 @@ class Agent:
         self.exploration_episodes = exploration_episodes or DEFAULT_EXPLORATION_EPISODES
         self.memory = deque(maxlen=MAX_MEMORY)
         self.model = Linear_Qnet(STATE_SIZE, 256, ACTION_SIZE)
-        self.trainer = QTrainer(self.model, LR, self.gamma)
+        self.trainer = QTrainer(
+            self.model,
+            LR,
+            self.gamma,
+            use_target=USE_TARGET_NETWORK,
+            target_sync_every=TARGET_SYNC_EVERY,
+        )
 
     def remember(self, state, action, reward, next_state, game_over):
         self.memory.append((state, action, reward, next_state, game_over))
@@ -62,9 +74,13 @@ class Agent:
         return final_move
 
     def get_action_from_model_only(self, state, model):
+        # §4.2: używamy PRZEKAZANEGO modelu (np. wczytanego z pliku w evaluate.py),
+        # a nie self.model. Wcześniej arg `model` był ignorowany, więc ocena szła
+        # świeżo zainicjalizowaną siecią. Czysta inferencja -> bez gradientu.
         final_move = [0] * ACTION_SIZE
         state0 = torch.tensor(state, dtype=torch.float)
-        prediction = self.model(state0)
+        with torch.no_grad():
+            prediction = model(state0)
         idx = torch.argmax(prediction).item()
         final_move[idx] = 1
         return final_move
