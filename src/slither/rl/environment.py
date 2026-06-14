@@ -6,14 +6,26 @@ Logika budowy obserwacji (dawne `Agent.get_state`) żyje tutaj, dzięki czemu
 silnik gry nie zależy od części uczącej.
 """
 
+import os
+
 import numpy as np
 
 from slither.game.main_game import MainGame
 from slither.game.config import WINDOW_DIMS, WALL_PADDING
+from slither.rl.raycast import cast_rays, RAY_STATE_SIZE
+
+# Tryb reprezentacji stanu (Krok 1 planu). `legacy` = dotychczasowy wektor 14-wym.;
+# `rays` = wzrok promieniowy (12 promieni × 3 kanały = 36). Flaga A/B czytana raz przy
+# imporcie (spójnie z resztą `SLITHER_*`), bo STATE_SIZE musi być znany przy budowie sieci.
+STATE_MODE = os.environ.get("SLITHER_STATE_MODE", "legacy").lower()
 
 # 2 (kąt sin/cos) + 6 (3 najbliższe orby × sin,cos kierunku) + 2 (segment wroga) + 4 (ściany) = 14.
-STATE_SIZE = 14
+LEGACY_STATE_SIZE = 14
+STATE_SIZE = RAY_STATE_SIZE if STATE_MODE == "rays" else LEGACY_STATE_SIZE
 N_CLOSEST_ORBS = 3
+
+# Zasięg promieni ≈ przekątna okna: poza nim obiekt daje sygnał 0 (clip).
+RAY_RANGE = float(np.hypot(*WINDOW_DIMS))
 # Iloczyn kartezjański: 3 ruchy (lewo/prawo/prosto) × 2 boost (off/on) = 6 wzajemnie
 # wykluczających się akcji. Czysty one-hot -> klasyczny dyskretny DQN bez zmian w Bellmanie.
 ACTION_SIZE = 6
@@ -156,6 +168,40 @@ class SlitherEnv:
         )
 
     def get_state(self) -> np.ndarray:
+        """Buduje wektor obserwacji wg trybu STATE_MODE (`legacy` 14-wym. lub `rays` 36-wym.)."""
+        if STATE_MODE == "rays":
+            return self._get_state_rays()
+        return self._get_state_legacy()
+
+    def _get_state_rays(self) -> np.ndarray:
+        """Wzrok promieniowy (Krok 1): 12 promieni × 3 kanały (ściana/wróg/orb) = 36 cech.
+
+        Geometria liczona we współrzędnych świata (środki hitboxów). Kanał „wróg" rzucamy
+        na segmenty wrogów — to one są śmiertelne dla gracza (kolizja w player.update jest
+        z `enemy.segments`, nie z głową wroga). Ściany aproksymujemy AABB ±WORLD_HALF.
+        """
+        p = self.game.player
+        hx = p.object_hitbox.x + p.w / 2.0
+        hy = p.object_hitbox.y + p.h / 2.0
+
+        # Orb: hitbox r×r -> środek (x+r/2, y+r/2), promień r/2.
+        orbs = [
+            (o.object_hitbox.x + o.r / 2.0, o.object_hitbox.y + o.r / 2.0, o.r / 2.0)
+            for o in self.game.orbs
+        ]
+        # Segmenty wrogów: hitbox w×w -> środek (x+w/2, y+w/2), promień w/2.
+        enemies = [
+            (s.object_hitbox.x + s.w / 2.0, s.object_hitbox.y + s.w / 2.0, s.w / 2.0)
+            for e in self.game.enemies
+            for s in e.segments
+        ]
+
+        return cast_rays(
+            (hx, hy), p.movement_angle, orbs, enemies,
+            WORLD_HALF_W, WORLD_HALF_H, RAY_RANGE,
+        )
+
+    def _get_state_legacy(self) -> np.ndarray:
         """Buduje 14-wymiarowy wektor obserwacji, znormalizowany per typ cechy.
 
         - kąt ruchu jako (sin, cos) — kodowanie cykliczne bez nieciągłości na 0/2π,
