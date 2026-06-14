@@ -18,19 +18,18 @@ MAX_ORB_SIZE = 40
 
 NUM_OF_ENEMIES = 3
 
-# Licznik głodu: epizod kończy się, gdy frame_iteration > STARVATION_BASE_FRAMES +
-# score * STARVATION_SCORE_COEF. Baza skrócona 300 -> 100, by samo krążenie bez jedzenia
-# nie wystarczało do przeżycia — agent musi jeść, żeby żyć (sprzężenie jedzenie<->przeżycie).
-STARVATION_BASE_FRAMES = 100
-STARVATION_SCORE_COEF = 0.75
+# Score jako „pasek energii" (Krok 6). Gracz startuje z STARTING_SCORE energii; głód zjada
+# HUNGER_DECAY/klatkę; orb dolewa energii (ORB_ENERGY_PER_RADIUS niżej); śmierć z GŁODU, gdy
+# score <= 0. Kolizje (ściana/wróg) zabijają niezależnie od energii. Dzięki temu wyświetlany
+# score jest intuicyjny: startuje dodatni, maleje z głodu, rośnie po jedzeniu, zeruje się przy
+# śmierci — koniec z arbitralną wartością ujemną. Δscore (nagroda) = zmiana energii, więc
+# jedzenie daje +, a bierność − (gęsty nacisk na jedzenie, atak na śmierć z głodu).
+HUNGER_DECAY = 1.0       # ubytek energii/klatkę (1 energia = 1 klatka życia bez jedzenia)
+STARTING_SCORE = 100.0   # startowa energia -> bazowo ~100 klatek życia bez jedzenia
 
-# Głód zjada wyświetlany/optymalizowany `score` o tyle punktów na klatkę — dzięki temu
-# Δscore (Krok 6) jest ujemny przy bezczynności i tworzy gęsty nacisk na jedzenie.
-# UWAGA: przeżycie (próg głodu) i bramka boosta liczą się z „score przeżyciowego"
-# (= score + HUNGER_DECAY·frame_iteration), które jest TOŻSAME z dawnym score — więc czas
-# śmierci i dostępność boosta NIE zmieniają się. HUNGER_DECAY = 1/STARVATION_SCORE_COEF
-# mapuje drenaż na ekonomię życia (1 pkt jedzenia = COEF klatek ⇒ 1 klatka = 1/COEF pkt).
-HUNGER_DECAY = 1.0 / STARVATION_SCORE_COEF  # ≈ 1.333 pkt/klatkę
+# Orb dolewa r * ORB_ENERGY_PER_RADIUS energii. 3.0 = 4× dawny czas/orba (wcześniej orb dawał
+# 0.75·r klatek życia): agent ginął tuż po zjedzeniu — za mało czasu, by dotrzeć do kolejnego.
+ORB_ENERGY_PER_RADIUS = 3.0
 
 WALL_HEIGHT = 20
 WALL_PADDING = 70
@@ -44,14 +43,14 @@ REWARD_ORB = 0.25    # zjedzenie orba
 REWARD_KILL = 0.5    # zabicie przeciwnika
 REWARD_DEATH = -5    # śmierć (kolizja ze ścianą / przeciwnikiem / głodzenie)
 
-# Krok 6 (Δscore): nagroda = przyrost wyniku gry między klatkami (SLITHER_REWARD_MODE=delta).
-# Δscore liczone w SlitherEnv.step z player.score (env zna wynik przed i po). Skalujemy
-# współczynnikiem tak, by ŚREDNI orb (rozmiar ~25) dawał ~REWARD_ORB (0.25) — dzięki temu
-# pozostajemy w tej samej skali co tryb event i nie trzeba ruszać LR (to byłby drugi krok).
-#   orb r=10 -> 0.10, r=25 -> 0.25, r=40 -> 0.40, kill (+100) -> clip do REWARD_DELTA_CLIP,
-#   boost (−1/klatkę) -> −0.01. Śmierć pozostaje terminalnym REWARD_DEATH (z gry), nie Δscore.
-REWARD_DELTA_COEF = 0.01   # mnożnik Δscore (≈ 1/100): zrównuje średniego orba z REWARD_ORB
-REWARD_DELTA_CLIP = 1.0    # przycięcie nagrody/krok do [−CLIP, CLIP] — stabilny cel TD
+# Krok 6 (Δscore): nagroda = przyrost energii/score między klatkami (SLITHER_REWARD_MODE=delta).
+# Δscore liczone w SlitherEnv.step z player.score (env zna wynik przed i po). Skalujemy tak, by
+# ŚREDNI orb (energia 3·25 = 75) dawał ~REWARD_ORB (0.25) — ta sama skala co tryb event, więc
+# nie trzeba ruszać LR (to byłby drugi krok). Wtedy: orb r=10 -> ~0.10, r=25 -> ~0.25,
+# r=40 -> ~0.40; głód (−1/klatkę) -> ~−0.0033; kill (+100) -> ~0.33. Śmierć = terminalny
+# REWARD_DEATH (z gry), nie Δscore. CLIP łapie tylko skrajne skoki (cel TD pozostaje O(1)).
+REWARD_DELTA_COEF = 1.0 / 300.0  # ≈0.0033: średni orb (energia 75) ≈ REWARD_ORB (0.25)
+REWARD_DELTA_CLIP = 1.0          # przycięcie nagrody/krok do [−CLIP, CLIP]
 
 PLAYER_SEGMENT_FILE_PATH = asset("main_body.png")
 ENEMY_SEGMENT_FILE_PATH = asset("main_body_enemy.png")

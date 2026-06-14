@@ -6,9 +6,8 @@ from slither.game.entities.segment import Segment
 from slither.game.config import (
     PLAYER_SEGMENT_FILE_PATH,
     REWARD_DEATH,
-    STARVATION_BASE_FRAMES,
-    STARVATION_SCORE_COEF,
     HUNGER_DECAY,
+    STARTING_SCORE,
 )
 
 MAX_COL_CHECK_DISCT = 1000
@@ -32,7 +31,7 @@ class Player(Object):
         self.boost_speed = 10
         self.movement_vector = [0, -1]
 
-        self.score = 0
+        self.score = STARTING_SCORE  # score = „pasek energii": startuje dodatnio, głód go zjada
         self.orbs_eaten = 0  # licznik zjedzonych orbów w bieżącym epizodzie (metryka RL)
 
         self.min_snake_len = 4
@@ -54,8 +53,8 @@ class Player(Object):
 
     def update(self, enemies, walls, action: list, orbs) -> bool:
         self.frame_iteration += 1
-        # Głód zjada wyświetlany score co klatkę (Krok 6: czyni Δscore ujemnym przy
-        # bezczynności). Przeżycie/boost liczą się z _food_score() — patrz niżej.
+        # Głód zjada energię (score) co klatkę: czyni Δscore ujemnym przy bezczynności
+        # (Krok 6) i sprowadza score do 0 = śmierć z głodu (sprawdzane niżej).
         self.score -= HUNGER_DECAY
         self.reward = 0
         self.death_cause = None
@@ -71,7 +70,7 @@ class Player(Object):
         self.find_distance_from_walls(walls)
 
         # Moving the player based on action
-        if action[3] and self._food_score() > 0:
+        if action[3] and self.score > 0:
             self.player_speed = self.boost_speed
             self.object_hitbox.x += self.movement_vector[0] * self.player_speed
             self.object_hitbox.y += self.movement_vector[1] * self.player_speed
@@ -152,23 +151,14 @@ class Player(Object):
                 self.reward = REWARD_DEATH
                 self.death_cause = "wall"
                 return True
-        # §4.7: śmierć z głodu — niezależna od obecności wroga. Wcześniej warunek był
-        # zagnieżdżony w pętli kolizji z wrogiem (i tylko gdy wróg < MAX_COL_CHECK_DISCT),
-        # więc bez wroga w pobliżu epizod mógł trwać w nieskończoność.
-        if self.frame_iteration > STARVATION_BASE_FRAMES + self._food_score() * STARVATION_SCORE_COEF:
+        # §4.7: śmierć z głodu — niezależna od obecności wroga. Energia (score) spada o
+        # HUNGER_DECAY/klatkę; gdy zejdzie do zera, agent umiera z głodu. Jedzenie dolewa
+        # energii (orb.py), więc skutecznie wydłuża życie.
+        if self.score <= 0:
             self.reward = REWARD_DEATH
             self.death_cause = "starvation"
             return True
         return False
-
-    def _food_score(self) -> float:
-        """„Score przeżyciowy" = dawny score sprzed wprowadzenia głodu-drenażu.
-
-        score(f) = food_score(f) − HUNGER_DECAY·f, więc food_score = score + HUNGER_DECAY·f.
-        Używany do progu głodu i bramki boosta, by czas śmierci i dostępność boosta były
-        TOŻSAME z zachowaniem sprzed Kroku 6 (wyświetlany `score` maleje, przeżycie nie).
-        """
-        return self.score + HUNGER_DECAY * self.frame_iteration
 
     def render(self, window: object, camera: object) -> None:
         window.blit(

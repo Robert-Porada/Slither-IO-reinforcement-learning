@@ -1,6 +1,6 @@
 import pygame
 from slither.game.entities.object import Object
-from slither.game.config import REWARD_ORB
+from slither.game.config import REWARD_ORB, ORB_ENERGY_PER_RADIUS
 
 
 class Orb(Object):
@@ -10,7 +10,9 @@ class Orb(Object):
 
     def update(self, player) -> bool:
         if self.object_hitbox.colliderect(player.object_hitbox):
-            player.score += self.r
+            # Orb dolewa energii proporcjonalnie do rozmiaru (ORB_ENERGY_PER_RADIUS = 4× dawny
+            # czas/orba) — wydłuża życie na tyle, by zdążyć dotrzeć do kolejnego orba.
+            player.score += self.r * ORB_ENERGY_PER_RADIUS
             player.reward += REWARD_ORB
             return True
         return False
