@@ -24,6 +24,14 @@ NUM_OF_ENEMIES = 3
 STARVATION_BASE_FRAMES = 100
 STARVATION_SCORE_COEF = 0.75
 
+# Głód zjada wyświetlany/optymalizowany `score` o tyle punktów na klatkę — dzięki temu
+# Δscore (Krok 6) jest ujemny przy bezczynności i tworzy gęsty nacisk na jedzenie.
+# UWAGA: przeżycie (próg głodu) i bramka boosta liczą się z „score przeżyciowego"
+# (= score + HUNGER_DECAY·frame_iteration), które jest TOŻSAME z dawnym score — więc czas
+# śmierci i dostępność boosta NIE zmieniają się. HUNGER_DECAY = 1/STARVATION_SCORE_COEF
+# mapuje drenaż na ekonomię życia (1 pkt jedzenia = COEF klatek ⇒ 1 klatka = 1/COEF pkt).
+HUNGER_DECAY = 1.0 / STARVATION_SCORE_COEF  # ≈ 1.333 pkt/klatkę
+
 WALL_HEIGHT = 20
 WALL_PADDING = 70
 

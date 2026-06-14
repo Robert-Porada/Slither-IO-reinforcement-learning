@@ -8,6 +8,7 @@ from slither.game.config import (
     REWARD_DEATH,
     STARVATION_BASE_FRAMES,
     STARVATION_SCORE_COEF,
+    HUNGER_DECAY,
 )
 
 MAX_COL_CHECK_DISCT = 1000
@@ -53,6 +54,9 @@ class Player(Object):
 
     def update(self, enemies, walls, action: list, orbs) -> bool:
         self.frame_iteration += 1
+        # Głód zjada wyświetlany score co klatkę (Krok 6: czyni Δscore ujemnym przy
+        # bezczynności). Przeżycie/boost liczą się z _food_score() — patrz niżej.
+        self.score -= HUNGER_DECAY
         self.reward = 0
         self.death_cause = None
         # action = [left, right, straight, boost] in bool
@@ -67,7 +71,7 @@ class Player(Object):
         self.find_distance_from_walls(walls)
 
         # Moving the player based on action
-        if action[3] and self.score > 0:
+        if action[3] and self._food_score() > 0:
             self.player_speed = self.boost_speed
             self.object_hitbox.x += self.movement_vector[0] * self.player_speed
             self.object_hitbox.y += self.movement_vector[1] * self.player_speed
@@ -151,11 +155,20 @@ class Player(Object):
         # §4.7: śmierć z głodu — niezależna od obecności wroga. Wcześniej warunek był
         # zagnieżdżony w pętli kolizji z wrogiem (i tylko gdy wróg < MAX_COL_CHECK_DISCT),
         # więc bez wroga w pobliżu epizod mógł trwać w nieskończoność.
-        if self.frame_iteration > STARVATION_BASE_FRAMES + self.score * STARVATION_SCORE_COEF:
+        if self.frame_iteration > STARVATION_BASE_FRAMES + self._food_score() * STARVATION_SCORE_COEF:
             self.reward = REWARD_DEATH
             self.death_cause = "starvation"
             return True
         return False
+
+    def _food_score(self) -> float:
+        """„Score przeżyciowy" = dawny score sprzed wprowadzenia głodu-drenażu.
+
+        score(f) = food_score(f) − HUNGER_DECAY·f, więc food_score = score + HUNGER_DECAY·f.
+        Używany do progu głodu i bramki boosta, by czas śmierci i dostępność boosta były
+        TOŻSAME z zachowaniem sprzed Kroku 6 (wyświetlany `score` maleje, przeżycie nie).
+        """
+        return self.score + HUNGER_DECAY * self.frame_iteration
 
     def render(self, window: object, camera: object) -> None:
         window.blit(

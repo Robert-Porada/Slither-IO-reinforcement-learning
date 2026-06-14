@@ -10,6 +10,7 @@ from slither.game.config import (
     REWARD_DELTA_COEF,
     REWARD_DELTA_CLIP,
     REWARD_ORB,
+    HUNGER_DECAY,
 )
 
 
@@ -39,7 +40,11 @@ def test_boost_small_negative():
     assert abs(_delta_reward(-1)) < _delta_reward(10)
 
 
-def test_idle_is_zero():
-    """Bez zmiany wyniku nagroda = 0 — czysty Δscore NIE karze bierności (score nie maleje
-    z czasem). Dokumentuje znane ograniczenie: sam Δscore nie adresuje śmierci z głodu."""
-    assert _delta_reward(0) == 0.0
+def test_hunger_penalises_passivity():
+    """Głód zjada score (HUNGER_DECAY/klatkę), więc bezczynna klatka (sam drenaż, bez
+    jedzenia) daje Δscore = −HUNGER_DECAY -> mały UJEMNY sygnał. To różnica względem
+    czystego Δscore: bierność jest teraz karana (atak na 98% śmierci z głodu)."""
+    idle = _delta_reward(-HUNGER_DECAY)
+    assert idle < 0.0
+    # mała kara, nie dominuje nad jedzeniem średniego orba
+    assert abs(idle) < _delta_reward(25 - HUNGER_DECAY)
