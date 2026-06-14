@@ -60,6 +60,7 @@ from slither.rl.environment import (
     ACTION_LABELS,
     STATE_MODE,
     REWARD_MODE,
+    ORB_POTENTIAL_COEF,
 )
 
 A4_PORTRAIT = (8.27, 11.69)  # cale
@@ -130,6 +131,7 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
         },
         "rewards": {
             "reward_mode": REWARD_MODE,
+            "orb_potential_coef": ORB_POTENTIAL_COEF,
             "orb": REWARD_ORB,
             "kill_enemy": REWARD_KILL,
             "death": REWARD_DEATH,

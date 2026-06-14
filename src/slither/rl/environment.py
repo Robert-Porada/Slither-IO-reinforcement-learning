@@ -29,6 +29,13 @@ STATE_MODE = os.environ.get("SLITHER_STATE_MODE", "legacy").lower()
 # Flaga A/B czytana raz przy imporcie (spójnie z resztą SLITHER_*). Domyślnie `event`.
 REWARD_MODE = os.environ.get("SLITHER_REWARD_MODE", "event").lower()
 
+# Krok 7 (shaping potencjałowy na jedzenie). Gęsta, kierunkowa nagroda za ZBLIŻANIE się do
+# najbliższego orba: F = γ·Φ(s′) − Φ(s), Φ = −dystans/RAY_RANGE. Krążenie (stały dystans) -> ~0,
+# dojazd -> +; forma potencjałowa (Ng i in. 1999) nie zmienia polityki optymalnej. Flaga =
+# współczynnik (domyślnie 0 = wyłączone). γ MUSI być spójne z agent.gamma (niezmienniczość).
+ORB_POTENTIAL_COEF = float(os.environ.get("SLITHER_ORB_POTENTIAL_COEF", "0.0"))
+POTENTIAL_GAMMA = 0.99  # = agent.gamma
+
 # 2 (kąt sin/cos) + 6 (3 najbliższe orby × sin,cos kierunku) + 2 (segment wroga) + 4 (ściany) = 14.
 LEGACY_STATE_SIZE = 14
 STATE_SIZE = RAY_STATE_SIZE if STATE_MODE == "rays" else LEGACY_STATE_SIZE
@@ -82,11 +89,13 @@ class SlitherEnv:
         self.game = MainGame(headless=headless)
         self.max_steps_per_episode = max_steps_per_episode
         self.steps = 0
+        self._prev_orb_potential = None  # Φ(s) z poprzedniego kroku (shaping Kroku 7)
 
     def reset(self) -> np.ndarray:
         """Resetuje grę i zwraca stan początkowy."""
         self.game.initialize()
         self.steps = 0
+        self._prev_orb_potential = self._orb_potential()
         return self.get_state()
 
     def step(self, action):
@@ -114,7 +123,33 @@ class SlitherEnv:
             # krok śmierci zostaje czystym REWARD_DEATH.
             if not game_over:
                 reward += self._alignment_reward()
+
+        # Krok 7: gęsty shaping potencjałowy na zbliżanie do najbliższego orba. Dokładamy tylko
+        # na krokach żywych (na terminalu Φ(s')=0 i tak gasi sygnał). γ spójne z agentem.
+        phi_curr = self._orb_potential()
+        if ORB_POTENTIAL_COEF and not game_over and self._prev_orb_potential is not None:
+            reward += ORB_POTENTIAL_COEF * (POTENTIAL_GAMMA * phi_curr - self._prev_orb_potential)
+        self._prev_orb_potential = phi_curr
+
         return self.get_state(), reward, game_over, score
+
+    def _nearest_orb_dist(self) -> float:
+        """Odległość (świat, px) głowy do najbliższego orba; RAY_RANGE gdy brak orbów."""
+        p = self.game.player
+        hx = p.object_hitbox.x + p.w / 2.0
+        hy = p.object_hitbox.y + p.h / 2.0
+        best = None
+        for o in self.game.orbs:
+            dx = (o.object_hitbox.x + o.r / 2.0) - hx
+            dy = (o.object_hitbox.y + o.r / 2.0) - hy
+            d2 = dx * dx + dy * dy
+            if best is None or d2 < best:
+                best = d2
+        return RAY_RANGE if best is None else float(np.sqrt(best))
+
+    def _orb_potential(self) -> float:
+        """Potencjał Φ(s) = −dystans_do_najbliższego_orba / RAY_RANGE (∈ ~[−1.3, 0])."""
+        return -self._nearest_orb_dist() / RAY_RANGE
 
     def _alignment_reward(self) -> float:
         """Dyskretna nagroda „pizza" za kierunek do 3 najbliższych orbów (§4.6).
