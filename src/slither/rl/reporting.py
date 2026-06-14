@@ -63,6 +63,7 @@ from slither.rl.environment import (
     STATE_MODE,
     REWARD_MODE,
     ORB_POTENTIAL_COEF,
+    FRAME_STACK,
 )
 
 A4_PORTRAIT = (8.27, 11.69)  # cale
@@ -146,6 +147,7 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
             "num_enemies": NUM_OF_ENEMIES,
             "window_dims": list(WINDOW_DIMS),
             "state_mode": STATE_MODE,
+            "frame_stack": FRAME_STACK,
             "state_size": STATE_SIZE,
             "action_size": ACTION_SIZE,
         },

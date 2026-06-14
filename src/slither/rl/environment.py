@@ -7,6 +7,7 @@ silnik gry nie zależy od części uczącej.
 """
 
 import os
+from collections import deque
 
 import numpy as np
 
@@ -38,7 +39,15 @@ POTENTIAL_GAMMA = 0.99  # = agent.gamma
 
 # 2 (kąt sin/cos) + 6 (3 najbliższe orby × sin,cos kierunku) + 2 (segment wroga) + 4 (ściany) = 14.
 LEGACY_STATE_SIZE = 14
-STATE_SIZE = RAY_STATE_SIZE if STATE_MODE == "rays" else LEGACY_STATE_SIZE
+# Rozmiar POJEDYNCZEJ klatki stanu (zależny od trybu); STATE_SIZE = ten × FRAME_STACK.
+BASE_STATE_SIZE = RAY_STATE_SIZE if STATE_MODE == "rays" else LEGACY_STATE_SIZE
+
+# Krok 3 (frame stacking). Konkatenacja ostatnich FRAME_STACK klatek stanu daje agentowi
+# pochodną czasu (ruch wrogów/orbów), której pojedyncza klatka nie niesie. Flaga = liczba
+# klatek (domyślnie 1 = bez stackowania). STATE_SIZE rośnie ×FRAME_STACK (sieć dostaje to
+# automatycznie). Reset wypełnia bufor kopiami klatki startowej (brak „zer" na początku).
+FRAME_STACK = max(1, int(os.environ.get("SLITHER_FRAME_STACK", "1")))
+STATE_SIZE = BASE_STATE_SIZE * FRAME_STACK
 N_CLOSEST_ORBS = 3
 
 # Zasięg promieni ≈ przekątna okna: poza nim obiekt daje sygnał 0 (clip).
@@ -90,13 +99,19 @@ class SlitherEnv:
         self.max_steps_per_episode = max_steps_per_episode
         self.steps = 0
         self._prev_orb_potential = None  # Φ(s) z poprzedniego kroku (shaping Kroku 7)
+        self._frames = deque(maxlen=FRAME_STACK)  # bufor ostatnich klatek (Krok 3)
 
     def reset(self) -> np.ndarray:
-        """Resetuje grę i zwraca stan początkowy."""
+        """Resetuje grę i zwraca stan początkowy (stackowany do FRAME_STACK klatek)."""
         self.game.initialize()
         self.steps = 0
         self._prev_orb_potential = self._orb_potential()
-        return self.get_state()
+        base = self._base_state()
+        if FRAME_STACK == 1:
+            return base
+        # Wypełniamy bufor kopiami klatki startowej — pierwszy stan nie miesza się z zerami.
+        self._frames = deque([base.copy() for _ in range(FRAME_STACK)], maxlen=FRAME_STACK)
+        return np.concatenate(self._frames)
 
     def step(self, action):
         """Wykonuje akcję i zwraca (stan, nagroda, koniec_gry, wynik).
@@ -226,7 +241,15 @@ class SlitherEnv:
         )
 
     def get_state(self) -> np.ndarray:
-        """Buduje wektor obserwacji wg trybu STATE_MODE (`legacy` 14-wym. lub `rays` 36-wym.)."""
+        """Stan dla agenta: pojedyncza klatka (FRAME_STACK=1) lub konkatenacja ostatnich k klatek."""
+        base = self._base_state()
+        if FRAME_STACK == 1:
+            return base
+        self._frames.append(base)
+        return np.concatenate(self._frames)
+
+    def _base_state(self) -> np.ndarray:
+        """Pojedyncza klatka obserwacji wg trybu STATE_MODE (`legacy` 14-wym. lub `rays` 36-wym.)."""
         if STATE_MODE == "rays":
             return self._get_state_rays()
         return self._get_state_legacy()
