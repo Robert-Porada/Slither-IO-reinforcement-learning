@@ -36,6 +36,15 @@ REWARD_ORB = 0.25    # zjedzenie orba
 REWARD_KILL = 0.5    # zabicie przeciwnika
 REWARD_DEATH = -5    # śmierć (kolizja ze ścianą / przeciwnikiem / głodzenie)
 
+# Krok 6 (Δscore): nagroda = przyrost wyniku gry między klatkami (SLITHER_REWARD_MODE=delta).
+# Δscore liczone w SlitherEnv.step z player.score (env zna wynik przed i po). Skalujemy
+# współczynnikiem tak, by ŚREDNI orb (rozmiar ~25) dawał ~REWARD_ORB (0.25) — dzięki temu
+# pozostajemy w tej samej skali co tryb event i nie trzeba ruszać LR (to byłby drugi krok).
+#   orb r=10 -> 0.10, r=25 -> 0.25, r=40 -> 0.40, kill (+100) -> clip do REWARD_DELTA_CLIP,
+#   boost (−1/klatkę) -> −0.01. Śmierć pozostaje terminalnym REWARD_DEATH (z gry), nie Δscore.
+REWARD_DELTA_COEF = 0.01   # mnożnik Δscore (≈ 1/100): zrównuje średniego orba z REWARD_ORB
+REWARD_DELTA_CLIP = 1.0    # przycięcie nagrody/krok do [−CLIP, CLIP] — stabilny cel TD
+
 PLAYER_SEGMENT_FILE_PATH = asset("main_body.png")
 ENEMY_SEGMENT_FILE_PATH = asset("main_body_enemy.png")
 WALL_FILE_PATH = asset("wall.png")

@@ -11,13 +11,23 @@ import os
 import numpy as np
 
 from slither.game.main_game import MainGame
-from slither.game.config import WINDOW_DIMS, WALL_PADDING
+from slither.game.config import (
+    WINDOW_DIMS,
+    WALL_PADDING,
+    REWARD_DELTA_COEF,
+    REWARD_DELTA_CLIP,
+)
 from slither.rl.raycast import cast_rays, RAY_STATE_SIZE
 
 # Tryb reprezentacji stanu (Krok 1 planu). `legacy` = dotychczasowy wektor 14-wym.;
 # `rays` = wzrok promieniowy (12 promieni × 3 kanały = 36). Flaga A/B czytana raz przy
 # imporcie (spójnie z resztą `SLITHER_*`), bo STATE_SIZE musi być znany przy budowie sieci.
 STATE_MODE = os.environ.get("SLITHER_STATE_MODE", "legacy").lower()
+
+# Tryb nagrody (Krok 6 planu). `event` = dotychczasowa nagroda zdarzeniowa (orb/kill/śmierć
+# + człon „pizza"); `delta` = przyrost wyniku gry Δscore/krok (+ terminalny REWARD_DEATH).
+# Flaga A/B czytana raz przy imporcie (spójnie z resztą SLITHER_*). Domyślnie `event`.
+REWARD_MODE = os.environ.get("SLITHER_REWARD_MODE", "event").lower()
 
 # 2 (kąt sin/cos) + 6 (3 najbliższe orby × sin,cos kierunku) + 2 (segment wroga) + 4 (ściany) = 14.
 LEGACY_STATE_SIZE = 14
@@ -85,12 +95,25 @@ class SlitherEnv:
         `action` to one-hot długości ACTION_SIZE (=6); dekodujemy go na format
         silnika gry [lewo, prawo, prosto, boost] — to jedyny punkt styku akcji RL z grą.
         """
+        score_before = self.game.player.score
         reward, game_over, score = self.game.play(self._to_game_action(action))
         self.steps += 1
-        # Człon naprowadzający dokładamy tylko na krokach „żywych" — krok śmierci
-        # zostaje czystym REWARD_DEATH.
-        if not game_over:
-            reward += self._alignment_reward()
+
+        if REWARD_MODE == "delta":
+            # Krok 6: nagroda = przyrost wyniku gry. Na kroku śmierci zostawiamy terminalny
+            # REWARD_DEATH (już w `reward` z gry); na krokach żywych nagroda = clip(Δscore·coef).
+            # Δscore obejmuje orb (+r, proporcjonalnie do rozmiaru), boost (−1) i kill (+100)
+            # bez modelowania ich osobno. Człon „pizza" pomijamy — to inny krok (shaping).
+            if not game_over:
+                delta = score - score_before
+                reward = float(np.clip(
+                    delta * REWARD_DELTA_COEF, -REWARD_DELTA_CLIP, REWARD_DELTA_CLIP
+                ))
+        else:
+            # Tryb event (domyślny): człon naprowadzający dokładamy tylko na krokach „żywych" —
+            # krok śmierci zostaje czystym REWARD_DEATH.
+            if not game_over:
+                reward += self._alignment_reward()
         return self.get_state(), reward, game_over, score
 
     def _alignment_reward(self) -> float:

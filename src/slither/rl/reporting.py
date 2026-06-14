@@ -54,7 +54,13 @@ from slither.rl.agent import (
     USE_TARGET_NETWORK,
     TARGET_SYNC_EVERY,
 )
-from slither.rl.environment import STATE_SIZE, ACTION_SIZE, ACTION_LABELS
+from slither.rl.environment import (
+    STATE_SIZE,
+    ACTION_SIZE,
+    ACTION_LABELS,
+    STATE_MODE,
+    REWARD_MODE,
+)
 
 A4_PORTRAIT = (8.27, 11.69)  # cale
 RNG_SEED = 12345  # deterministyczny bootstrap -> powtarzalny raport z tych samych danych
@@ -123,6 +129,7 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
             ),
         },
         "rewards": {
+            "reward_mode": REWARD_MODE,
             "orb": REWARD_ORB,
             "kill_enemy": REWARD_KILL,
             "death": REWARD_DEATH,
@@ -132,6 +139,7 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
             "num_orbs": NUM_ORBS,
             "num_enemies": NUM_OF_ENEMIES,
             "window_dims": list(WINDOW_DIMS),
+            "state_mode": STATE_MODE,
             "state_size": STATE_SIZE,
             "action_size": ACTION_SIZE,
         },
