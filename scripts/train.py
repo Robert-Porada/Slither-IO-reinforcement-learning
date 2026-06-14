@@ -15,6 +15,7 @@ from slither.rl.agent import Agent, EXPLORATION_FRACTION
 from slither.rl.environment import SlitherEnv, ACTION_SIZE
 from slither.rl.plot_helper import plot
 from slither.rl.recording import EpisodeRecorder, should_record
+from slither.rl.seeding import resolve_seed, seed_everything
 from slither.rl.reporting import (
     MetricsLogger,
     build_run_config,
@@ -35,11 +36,17 @@ def train(
     record_every=0,
     record_fps=30,
     record_downscale=2,
+    seed=None,
 ):
     plot_scores = []
     plot_mean_scores = []
     total_score = 0
     record = 0
+    # Ziarno ustalamy PRZED budową agenta/env — inicjalizacja sieci (torch) i pierwszy
+    # układ mapy (random) mają być odtwarzalne. resolve_seed losuje i tak, gdy nikt nie
+    # poda ziarna, więc zalogowany seed czyni każdy run odtwarzalnym po fakcie.
+    seed = seed_everything(resolve_seed(seed))
+    print(f"[seed] Ziarno tego runu: {seed}")
     # Faza eksploracji = EXPLORATION_FRACTION całości (gdy znamy liczbę epizodów).
     exploration_episodes = (
         int(EXPLORATION_FRACTION * episodes) if episodes is not None else None
@@ -55,6 +62,7 @@ def train(
         "record_every": record_every,
         "record_fps": record_fps,
         "record_downscale": record_downscale,
+        "seed": seed,
     }
     run_config = build_run_config(agent, env, run_params)
     logger = MetricsLogger()
@@ -217,6 +225,13 @@ if __name__ == "__main__":
         default=2,
         help="Całkowity współczynnik pomniejszenia nagrania (2 = 1024x768 -> 512x384). Domyślnie 2.",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Ziarno losowości (random/numpy/torch + układ mapy). Pomiń = z env SLITHER_SEED "
+        "lub wylosowane i zalogowane. Ustal jawnie do porównań A/B (protokół, sekcja C).",
+    )
     args = parser.parse_args()
     episodes = args.episodes if args.episodes > 0 else None  # 0 -> bez limitu
     train(
@@ -226,4 +241,5 @@ if __name__ == "__main__":
         record_every=args.record_every,
         record_fps=args.record_fps,
         record_downscale=args.record_downscale,
+        seed=args.seed,
     )
