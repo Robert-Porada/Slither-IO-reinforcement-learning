@@ -53,6 +53,8 @@ from slither.rl.agent import (
     EXPLORATION_FRACTION,
     USE_TARGET_NETWORK,
     TARGET_SYNC_EVERY,
+    DOUBLE_DQN,
+    GRAD_CLIP_NORM,
 )
 from slither.rl.environment import (
     STATE_SIZE,
@@ -128,6 +130,8 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
             "target_network": (
                 f"on (sync co {TARGET_SYNC_EVERY} kroków)" if USE_TARGET_NETWORK else "off"
             ),
+            "double_dqn": DOUBLE_DQN,
+            "grad_clip_norm": GRAD_CLIP_NORM,
         },
         "rewards": {
             "reward_mode": REWARD_MODE,

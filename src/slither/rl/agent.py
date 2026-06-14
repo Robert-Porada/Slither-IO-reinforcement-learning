@@ -1,3 +1,4 @@
+import os
 import torch
 import random
 from collections import deque
@@ -24,6 +25,12 @@ DEFAULT_EXPLORATION_EPISODES = 400  # fallback, gdy liczba epizodów nieznana (r
 USE_TARGET_NETWORK = True
 TARGET_SYNC_EVERY = 1000  # co ile kroków uczenia kopiować wagi online -> target
 
+# §5 Double DQN (Krok 5): online wybiera argmax, target wycenia — tłumi przeszacowanie.
+# Wymaga USE_TARGET_NETWORK=True. Flaga A/B (domyślnie off = waniliowy cel).
+DOUBLE_DQN = os.environ.get("SLITHER_DOUBLE_DQN", "0") == "1"
+# Przycinanie normy gradientu (stabilizacja przy eksplozji straty). 0 = wyłączone.
+GRAD_CLIP_NORM = float(os.environ.get("SLITHER_GRAD_CLIP_NORM", "0")) or None
+
 
 class Agent:
     def __init__(self, exploration_episodes=None) -> None:
@@ -39,6 +46,8 @@ class Agent:
             self.gamma,
             use_target=USE_TARGET_NETWORK,
             target_sync_every=TARGET_SYNC_EVERY,
+            double_dqn=DOUBLE_DQN,
+            grad_clip_norm=GRAD_CLIP_NORM,
         )
 
     def remember(self, state, action, reward, next_state, game_over):

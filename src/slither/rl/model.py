@@ -39,10 +39,16 @@ class Linear_Qnet(nn.Module):
         self.eval()
 
 class QTrainer:
-    def __init__(self, model, lr, gamma, use_target=False, target_sync_every=1000) -> None:
+    def __init__(self, model, lr, gamma, use_target=False, target_sync_every=1000,
+                 double_dqn=False, grad_clip_norm=None) -> None:
         self.model = model
         self.lr = lr
         self.gamma = gamma
+        # Double DQN (Krok 5): akcję bootstrapu WYBIERA sieć online, a WYCENIA docelowa —
+        # tłumi przeszacowanie z operatora max. Wymaga use_target=True.
+        self.double_dqn = double_dqn and use_target
+        # Przycinanie normy gradientu (stabilizacja): None = wyłączone.
+        self.grad_clip_norm = grad_clip_norm
         self.optimizer = optim.Adam(model.parameters(), lr=self.lr)
         # MSE: przy nagrodach rzędu dziesiątek błędy TD też są rzędu 10-50, więc Huber
         # (SmoothL1, beta=1) dusił gradienty do ~1 -> niedouczenie i kolaps argmax (fix 4).
@@ -97,7 +103,14 @@ class QTrainer:
             # gdy replay liczy się co krok). Matematyka identyczna z dawną pętlą:
             #   Q_new = r + γ·max_a q_net(s')   dla stanów nieterminalnych, r dla terminalnych;
             #   nadpisujemy tylko komórkę wykonanej akcji (argmax one-hota).
-            max_next = q_net(next_state).max(dim=1).values          # (B,)
+            if self.double_dqn:
+                # Akcję wybiera sieć ONLINE (argmax), wycenia ją sieć DOCELOWA.
+                next_actions = self.model(next_state).argmax(dim=1)         # (B,)
+                next_q_target = self.target_model(next_state)               # (B, A)
+                max_next = next_q_target[torch.arange(len(state)), next_actions]  # (B,)
+            else:
+                # Waniliowo: sieć docelowa wybiera I wycenia (max_a target(s')).
+                max_next = q_net(next_state).max(dim=1).values          # (B,)
             not_done = torch.tensor(
                 [not g for g in game_over], dtype=torch.float       # (B,)
             )
@@ -115,6 +128,8 @@ class QTrainer:
         # print("target", target, "pred", pred)
         loss = self.loss(target, pred)
         loss.backward()
+        if self.grad_clip_norm is not None:
+            nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip_norm)
         self.optimizer.step()
 
         # Twarda synchronizacja sieci docelowej co `target_sync_every` kroków uczenia.
