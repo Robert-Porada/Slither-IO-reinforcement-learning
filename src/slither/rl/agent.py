@@ -10,7 +10,9 @@ MAX_MEMORY = 1_000_000
 BATCH_SIZE = 128
 
 # LR podniesione z 0.001: skala nagród /20 skurczyła gradient, LR to kompensuje.
-LR = 0.0025
+# Flaga SLITHER_LR — strojenie pod kadencję uczenia (replay co krok robi większe, pewniejsze
+# kroki niż dawny schemat pojedynczych próbek, więc bywa, że trzeba LR obniżyć).
+LR = float(os.environ.get("SLITHER_LR", "0.0025"))
 
 # Harmonogram eksploracji ε-greedy: ε maleje liniowo od EPS_MAX do EPS_MIN przez
 # pierwsze `exploration_episodes` gier (domyślnie EXPLORATION_FRACTION całości),
