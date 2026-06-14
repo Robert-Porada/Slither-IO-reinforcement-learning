@@ -6,6 +6,7 @@ samodokumentujący się raport w `internal_docs/runs/<timestamp>/`
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -47,6 +48,10 @@ def train(
     # poda ziarna, więc zalogowany seed czyni każdy run odtwarzalnym po fakcie.
     seed = seed_everything(resolve_seed(seed))
     print(f"[seed] Ziarno tego runu: {seed}")
+    # Kadencja uczenia (standardowy DQN vs. dotychczasowy schemat short/long).
+    replay_every_step = os.environ.get("SLITHER_REPLAY_EVERY_STEP", "0") == "1"
+    if replay_every_step:
+        print("[train] Replay co krok (minibatch z replaya zamiast pojedynczej próbki).")
     # Faza eksploracji = EXPLORATION_FRACTION całości (gdy znamy liczbę epizodów).
     exploration_episodes = (
         int(EXPLORATION_FRACTION * episodes) if episodes is not None else None
@@ -63,6 +68,7 @@ def train(
         "record_fps": record_fps,
         "record_downscale": record_downscale,
         "seed": seed,
+        "replay_every_step": replay_every_step,
     }
     run_config = build_run_config(agent, env, run_params)
     logger = MetricsLogger()
@@ -99,18 +105,23 @@ def train(
             if recorder is not None:
                 recorder.add_frame(env.capture_frame())
 
-            # train short memory
-            loss = agent.train_short_memory(
-                state_old, final_move, reward, state_new, game_over
-            )
+            # remember PRZED treningiem, by minibatch replay widział też najświeższą tranzycję.
+            agent.remember(state_old, final_move, reward, state_new, game_over)
+
+            # Kadencja uczenia: replay_every_step -> minibatch z replaya CO KROK (standardowy
+            # DQN, ~100x więcej zdekorelowanych aktualizacji); inaczej dotychczasowy schemat
+            # (pojedyncza próbka co krok + jeden batch na epizod przy końcu epizodu).
+            if replay_every_step:
+                loss = agent.train_long_memory()
+            else:
+                loss = agent.train_short_memory(
+                    state_old, final_move, reward, state_new, game_over
+                )
             if loss is not None:
                 episode_losses.append(loss)
             # Wartość bootstrapu max Q(s',·) z tego kroku (None na krokach terminalnych).
             if agent.trainer.last_max_q is not None:
                 episode_q_values.append(agent.trainer.last_max_q)
-
-            # remember
-            agent.remember(state_old, final_move, reward, state_new, game_over)
 
             state_old = state_new
 

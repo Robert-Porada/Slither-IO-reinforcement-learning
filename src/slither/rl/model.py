@@ -93,17 +93,20 @@ class QTrainer:
         q_net = self.target_model if self.use_target else self.model
         with torch.no_grad():
             target = pred.clone()
-            max_qs = []
-            for i in range(len(state)):
-                Q_new = reward[i]
-                if not game_over[i]:
-                    max_q = torch.max(q_net(next_state[i]))
-                    max_qs.append(max_q)
-                    Q_new = reward[i] + self.gamma * max_q
-                target[i][torch.argmax(action[i]).item()] = Q_new
-            # Jeden sync GPU->CPU zamiast jednego na próbkę (hot path): średnia po próbkach
-            # nieterminalnych liczona wektorowo, dopiero potem .item().
-            self.last_max_q = float(torch.stack(max_qs).mean()) if max_qs else None
+            # Wektoryzacja: JEDEN forward na cały batch zamiast pętli po próbkach (krytyczne,
+            # gdy replay liczy się co krok). Matematyka identyczna z dawną pętlą:
+            #   Q_new = r + γ·max_a q_net(s')   dla stanów nieterminalnych, r dla terminalnych;
+            #   nadpisujemy tylko komórkę wykonanej akcji (argmax one-hota).
+            max_next = q_net(next_state).max(dim=1).values          # (B,)
+            not_done = torch.tensor(
+                [not g for g in game_over], dtype=torch.float       # (B,)
+            )
+            q_new = reward + self.gamma * max_next * not_done       # terminal -> r
+            action_idx = action.argmax(dim=1)                       # (B,)
+            target[torch.arange(len(state)), action_idx] = q_new
+            # Diagnostyka: średnie max Q(s', ·) po próbkach NIEterminalnych.
+            nd = not_done.bool()
+            self.last_max_q = float(max_next[nd].mean()) if bool(nd.any()) else None
 
         # 2. q_new = r + y * max(next_predicted q value) --> only if not game over
         # pred.clone()
