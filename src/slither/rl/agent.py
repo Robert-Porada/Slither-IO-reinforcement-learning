@@ -21,7 +21,9 @@ LR = float(os.environ.get("SLITHER_LR", "0.0025"))
 # pierwsze `exploration_episodes` gier (domyślnie EXPLORATION_FRACTION całości),
 # potem zostaje na podłodze EPS_MIN (stała, niewielka eksploracja).
 EPS_MAX = 1.0
-EPS_MIN = 0.05
+# Podłoga ε (flaga SLITHER_EPS_MIN). Zbyt niska (0.05) -> kolaps eksploracji: polityka
+# przestaje widzieć nagradzane stany, bufor pełen bladych greedy trajektorii, wartość zapada.
+EPS_MIN = float(os.environ.get("SLITHER_EPS_MIN", "0.05"))
 EXPLORATION_FRACTION = 0.8
 DEFAULT_EXPLORATION_EPISODES = 400  # fallback, gdy liczba epizodów nieznana (run bez limitu)
 
