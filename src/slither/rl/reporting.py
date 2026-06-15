@@ -55,6 +55,7 @@ from slither.rl.agent import (
     TARGET_SYNC_EVERY,
     DOUBLE_DQN,
     GRAD_CLIP_NORM,
+    TARGET_TAU,
 )
 from slither.rl.environment import (
     STATE_SIZE,
@@ -129,10 +130,12 @@ def build_run_config(agent, env, run_params: dict | None = None) -> dict:
                 f"epizodów ({int(EXPLORATION_FRACTION * 100)}% treningu), potem {EPS_MIN}"
             ),
             "target_network": (
-                f"on (sync co {TARGET_SYNC_EVERY} kroków)" if USE_TARGET_NETWORK else "off"
+                f"soft τ={TARGET_TAU}" if (USE_TARGET_NETWORK and TARGET_TAU)
+                else f"on (sync co {TARGET_SYNC_EVERY} kroków)" if USE_TARGET_NETWORK else "off"
             ),
             "double_dqn": DOUBLE_DQN,
             "grad_clip_norm": GRAD_CLIP_NORM,
+            "target_tau": TARGET_TAU,
         },
         "rewards": {
             "reward_mode": REWARD_MODE,

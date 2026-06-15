@@ -35,7 +35,8 @@ REWARD_MODE = os.environ.get("SLITHER_REWARD_MODE", "event").lower()
 # dojazd -> +; forma potencjałowa (Ng i in. 1999) nie zmienia polityki optymalnej. Flaga =
 # współczynnik (domyślnie 0 = wyłączone). γ MUSI być spójne z agent.gamma (niezmienniczość).
 ORB_POTENTIAL_COEF = float(os.environ.get("SLITHER_ORB_POTENTIAL_COEF", "0.0"))
-POTENTIAL_GAMMA = 0.99  # = agent.gamma
+# γ shapingu MUSI być spójne z agent.gamma (niezmienniczość potencjałowa) — wspólna flaga.
+POTENTIAL_GAMMA = float(os.environ.get("SLITHER_GAMMA", "0.99"))
 
 # 2 (kąt sin/cos) + 6 (3 najbliższe orby × sin,cos kierunku) + 2 (segment wroga) + 4 (ściany) = 14.
 LEGACY_STATE_SIZE = 14

@@ -40,7 +40,7 @@ class Linear_Qnet(nn.Module):
 
 class QTrainer:
     def __init__(self, model, lr, gamma, use_target=False, target_sync_every=1000,
-                 double_dqn=False, grad_clip_norm=None) -> None:
+                 double_dqn=False, grad_clip_norm=None, target_tau=None) -> None:
         self.model = model
         self.lr = lr
         self.gamma = gamma
@@ -60,6 +60,8 @@ class QTrainer:
         # cel liczy sieć online — dokładnie zachowanie sprzed wprowadzenia sieci docelowej.
         self.use_target = use_target
         self.target_sync_every = target_sync_every
+        # τ>0 -> soft (Polyak) update co krok; None/0 -> twardy sync co target_sync_every.
+        self.target_tau = target_tau
         self._learn_steps = 0
         # Diagnostyka: średnie max_a Q(s', a) (wartość bootstrapu) z ostatniego wywołania
         # train_step po próbkach nieterminalnych. Sygnał przeszacowania / dryfu Q w czasie
@@ -132,10 +134,16 @@ class QTrainer:
             nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip_norm)
         self.optimizer.step()
 
-        # Twarda synchronizacja sieci docelowej co `target_sync_every` kroków uczenia.
+        # Synchronizacja sieci docelowej: soft (Polyak, co krok) gdy target_tau ustawione,
+        # inaczej twardy sync co `target_sync_every` kroków uczenia.
         if self.use_target:
             self._learn_steps += 1
-            if self._learn_steps % self.target_sync_every == 0:
+            if self.target_tau is not None:
+                with torch.no_grad():
+                    tau = self.target_tau
+                    for tp, p in zip(self.target_model.parameters(), self.model.parameters()):
+                        tp.mul_(1.0 - tau).add_(tau * p)
+            elif self._learn_steps % self.target_sync_every == 0:
                 self.target_model.load_state_dict(self.model.state_dict())
 
         return loss.item()
