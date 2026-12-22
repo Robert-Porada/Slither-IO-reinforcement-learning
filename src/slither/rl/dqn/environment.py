@@ -284,66 +284,69 @@ class SlitherEnv:
         )
 
     def _get_state_legacy(self) -> np.ndarray:
-        """Buduje 14-wymiarowy wektor obserwacji, znormalizowany per typ cechy.
+        return legacy_state(self.game.player)
 
-        - kąt ruchu jako (sin, cos) — kodowanie cykliczne bez nieciągłości na 0/2π,
-        - kierunek do 3 najbliższych orbów jako (sin, cos) — wektor jednostkowy (bez odległości),
-        - pozycja względna wroga skalowana rozmiarem świata do ~[-1, 1] ze znakiem, z przycięciem,
-        - odległości od 4 ścian w [0, 1] (nieujemne).
-        """
-        game = self.game
-        state = []
 
-        # Kąt ruchu jako (sin, cos) — 2 cechy w [-1, 1] (cecha cykliczna).
-        angle = game.player.movement_angle
-        state.append(np.sin(angle))
-        state.append(np.cos(angle))
+def legacy_state(player) -> np.ndarray:
+    """Buduje 14-wymiarowy wektor obserwacji, znormalizowany per typ cechy.
 
-        # Kierunek do 3 najbliższych orbów jako (sin, cos) [6] — tak jak kąt ruchu, czyste
-        # kodowanie cykliczne kierunku bez nieciągłości. closest_orbs_pos = rawΔ / WINDOW_DIMS
-        # (z player.py); mnożymy z powrotem przez WINDOW_DIMS, by odzyskać nieprzeskalowany
-        # wektor (poprawny kąt mimo różnej skali x/y), i normalizujemy do wektora jednostkowego.
-        # Tracimy odległość, zostaje sam kierunek. Brakujące orby -> (0, 0).
-        orbs_pos = game.player.closest_orbs_pos
-        for i in range(N_CLOSEST_ORBS):
-            if i < len(orbs_pos):
-                dx = orbs_pos[i][0] * WINDOW_DIMS[0]
-                dy = orbs_pos[i][1] * WINDOW_DIMS[1]
-                norm = float(np.hypot(dx, dy))
-                if norm == 0.0:
-                    state.append(0.0)
-                    state.append(0.0)
-                else:
-                    state.append(dy / norm)  # sin
-                    state.append(dx / norm)  # cos
+    - kąt ruchu jako (sin, cos) — kodowanie cykliczne bez nieciągłości na 0/2π,
+    - kierunek do 3 najbliższych orbów jako (sin, cos) — wektor jednostkowy (bez odległości),
+    - pozycja względna wroga skalowana rozmiarem świata do ~[-1, 1] ze znakiem, z przycięciem,
+    - odległości od 4 ścian w [0, 1] (nieujemne).
+    """
+    state = []
+
+    # Kąt ruchu jako (sin, cos) — 2 cechy w [-1, 1] (cecha cykliczna).
+    angle = player.movement_angle
+    state.append(np.sin(angle))
+    state.append(np.cos(angle))
+
+    # Kierunek do 3 najbliższych orbów jako (sin, cos) [6] — tak jak kąt ruchu, czyste
+    # kodowanie cykliczne kierunku bez nieciągłości. closest_orbs_pos = rawΔ / WINDOW_DIMS
+    # (z player.py); mnożymy z powrotem przez WINDOW_DIMS, by odzyskać nieprzeskalowany
+    # wektor (poprawny kąt mimo różnej skali x/y), i normalizujemy do wektora jednostkowego.
+    # Tracimy odległość, zostaje sam kierunek. Brakujące orby -> (0, 0).
+    orbs_pos = player.closest_orbs_pos
+    for i in range(N_CLOSEST_ORBS):
+        if i < len(orbs_pos):
+            dx = orbs_pos[i][0] * WINDOW_DIMS[0]
+            dy = orbs_pos[i][1] * WINDOW_DIMS[1]
+            norm = float(np.hypot(dx, dy))
+            if norm == 0.0:
+                state.append(0.0)
+                state.append(0.0)
             else:
-                state.append(0.0)
-                state.append(0.0)
-
-        # Względna pozycja (x, y) najbliższego segmentu wroga [2].
-        closest_enemy_segments_pos = game.player.closest_enemy_segments_pos
-        if closest_enemy_segments_pos:
-            state.append(self._norm_x(closest_enemy_segments_pos[0]))
-            state.append(self._norm_y(closest_enemy_segments_pos[1]))
+                state.append(dy / norm)  # sin
+                state.append(dx / norm)  # cos
         else:
             state.append(0.0)
             state.append(0.0)
 
-        # Odległości od 4 ścian (góra, prawo, lewo, dół) [4], przycięte do [0, 1].
-        player_wall_distance = game.player.distance_from_walls
-        if player_wall_distance:
-            for d in player_wall_distance:
-                state.append(float(np.clip(d, 0.0, 1.0)))
-        else:
-            state.extend([0.0, 0.0, 0.0, 0.0])
+    # Względna pozycja (x, y) najbliższego segmentu wroga [2].
+    closest_enemy_segments_pos = player.closest_enemy_segments_pos
+    if closest_enemy_segments_pos:
+        state.append(_norm_x(closest_enemy_segments_pos[0]))
+        state.append(_norm_y(closest_enemy_segments_pos[1]))
+    else:
+        state.append(0.0)
+        state.append(0.0)
 
-        return np.array(state, dtype=float)
+    # Odległości od 4 ścian (góra, prawo, lewo, dół) [4], przycięte do [0, 1].
+    player_wall_distance = player.distance_from_walls
+    if player_wall_distance:
+        for d in player_wall_distance:
+            state.append(float(np.clip(d, 0.0, 1.0)))
+    else:
+        state.extend([0.0, 0.0, 0.0, 0.0])
 
-    @staticmethod
-    def _norm_x(pos_over_window):
-        # pos_over_window = rawΔx / WINDOW_DIMS[0]  ->  rawΔx / WORLD_HALF_W, przycięte.
-        return float(np.clip(pos_over_window * WINDOW_DIMS[0] / WORLD_HALF_W, -1.0, 1.0))
+    return np.array(state, dtype=float)
 
-    @staticmethod
-    def _norm_y(pos_over_window):
-        return float(np.clip(pos_over_window * WINDOW_DIMS[1] / WORLD_HALF_H, -1.0, 1.0))
+
+def _norm_x(pos_over_window):
+    # pos_over_window = rawΔx / WINDOW_DIMS[0]  ->  rawΔx / WORLD_HALF_W, przycięte.
+    return float(np.clip(pos_over_window * WINDOW_DIMS[0] / WORLD_HALF_W, -1.0, 1.0))
+
+
+def _norm_y(pos_over_window):
+    return float(np.clip(pos_over_window * WINDOW_DIMS[1] / WORLD_HALF_H, -1.0, 1.0))

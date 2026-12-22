@@ -85,11 +85,14 @@ class SlitherGymEnv:
         dead = False
         with contextlib.redirect_stdout(self._devnull):
             for _ in range(self.frame_skip):
-                enemies_before = {id(e) for e in self.game.enemies}
+                # Trzymamy referencje (nie same id): id() zwolnionego wroga może dostać nowy
+                # wróg utworzony w tej samej klatce, a wtedy porównanie id gubiło zabójstwo.
+                enemies_before = list(self.game.enemies)
                 _, dead, _ = self.game.play(game_action)
                 self.frames += 1
                 # Wróg znika z listy tylko, gdy zginął (gra podmienia go na nowego).
-                kills += len(enemies_before - {id(e) for e in self.game.enemies})
+                alive = {id(e) for e in self.game.enemies}
+                kills += sum(1 for e in enemies_before if id(e) not in alive)
                 if dead or self.frames >= self.max_frames:
                     break
         orbs = p.orbs_eaten - orbs_before

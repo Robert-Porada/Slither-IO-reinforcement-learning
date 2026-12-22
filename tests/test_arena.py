@@ -89,3 +89,29 @@ def test_snake_killed_by_other_snake_credits_killer():
     assert not a.alive and a.deaths == 1 and a.last_death_cause == "enemy"
     assert b.kills == 1
     assert b.body.score > energy_before + 50  # +100 za kill minus głód
+
+
+def test_ppo_controller_in_arena_matches_gym_env():
+    """Agent PPO grany w Arenie przeżywa ten sam epizod co w środowisku treningowym."""
+    from slither.paths import MODELS_DIR
+    from slither.rl.controllers import arena_episode
+    from slither.rl.gym_env import SlitherGymEnv
+    from slither.rl.ppo import load_policy
+    from slither.rl.zoo import BY_KEY
+
+    path = MODELS_DIR / "ppo_E5.pt"
+    if not path.exists():
+        pytest.skip("brak models/ppo_E5.pt")
+    seed, max_frames = 10000, 2000
+    policy = load_policy(path)
+    env = SlitherGymEnv(max_frames=max_frames)
+    obs, _ = env.reset(seed=seed)
+    random.seed(seed + 7_777_777)
+    while True:
+        obs, _, terminated, truncated, info = env.step(policy(obs, env))
+        if terminated or truncated:
+            break
+    expected = info["episode"]
+    got = arena_episode(BY_KEY["ppo_E5"], seed, max_frames)
+    assert (got["orbs"], got["frames"], got["death_cause"]) == (
+        expected["orbs"], expected["frames"], expected["death_cause"])

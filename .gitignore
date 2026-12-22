@@ -13,5 +13,7 @@ internal_docs/
 .claude/
 CLAUDE.md
 
-# Trained model checkpoints / training artifacts
-models/
+# Trained model checkpoints / training artifacts (the showcased PPO models are tracked)
+models/*
+!models/ppo_*.pt
+!models/best_dqn_model.pth

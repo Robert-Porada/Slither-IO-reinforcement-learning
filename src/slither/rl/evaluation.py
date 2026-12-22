@@ -6,7 +6,9 @@ własną instancję gry, więc globalny `random` gry nie miesza się między epi
 
 Polityka podawana jako picklowalna specyfikacja:
 - ("heuristic", nazwa)            — z `slither.rl.heuristics.POLICIES`,
-- ("ppo", ścieżka_do_checkpointu)  — deterministyczny argmax sieci aktora.
+- ("ppo", ścieżka_do_checkpointu)  — deterministyczny argmax sieci aktora,
+- ("agent", klucz_z_zoo)           — dowolny agent z `slither.rl.zoo` (także stary DQN,
+                                     który decyduje co klatkę) grany w Arenie z 1 wężem.
 """
 
 import multiprocessing as mp
@@ -32,15 +34,25 @@ def make_policy(spec):
 
 def _init_worker(spec, env_kwargs):
     from slither.rl.gym_env import SlitherGymEnv
-    if spec[0] == "ppo":
+    if spec[0] in ("ppo", "agent"):
         import torch
         torch.set_num_threads(1)
+    if spec[0] == "agent":
+        from slither.rl.zoo import BY_KEY
+        _worker["agent"] = BY_KEY[spec[1]]
+        _worker["max_frames"] = env_kwargs.get("max_frames", 6000)
+        return
     _worker["env"] = SlitherGymEnv(**env_kwargs)
     _worker["policy"] = make_policy(spec)
 
 
 def _run_episode(seed):
     import random
+    if "agent" in _worker:
+        from slither.rl.controllers import arena_episode
+        ep = arena_episode(_worker["agent"], seed, _worker["max_frames"])
+        ep["seed"] = seed
+        return ep
     env, policy = _worker["env"], _worker["policy"]
     obs, _ = env.reset(seed=seed)
     random.seed(seed + 7_777_777)  # osobny strumień dla polityki losowej, ale odtwarzalny

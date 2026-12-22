@@ -2,7 +2,8 @@
 
 Przykłady:
     python scripts/eval_policy.py --policy greedy
-    python scripts/eval_policy.py --policy ppo --model internal_docs/experiments/runs/E2/best.pt
+    python scripts/eval_policy.py --policy ppo --model models/ppo_E5.pt
+    python scripts/eval_policy.py --agent dqn_2026      # dowolny agent z slither.rl.zoo (Arena)
 """
 
 import argparse
@@ -17,7 +18,8 @@ from slither.rl.evaluation import EVAL_SEED_BASE, format_summary, run_episodes, 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--policy", required=True, help="random | greedy | potential | obs_only | ppo")
+    ap.add_argument("--policy", help="random | greedy | potential | obs_only | ppo")
+    ap.add_argument("--agent", help="klucz agenta z slither.rl.zoo (zamiast --policy)")
     ap.add_argument("--model", help="checkpoint PPO (.pt) — wymagany dla --policy ppo")
     ap.add_argument("--episodes", type=int, default=100)
     ap.add_argument("--seed-base", type=int, default=EVAL_SEED_BASE)
@@ -27,13 +29,18 @@ def main():
     ap.add_argument("--out", help="zapisz podsumowanie + epizody do pliku JSON")
     args = ap.parse_args()
 
-    spec = ("ppo", args.model) if args.policy == "ppo" else ("heuristic", args.policy)
+    if args.agent:
+        spec = ("agent", args.agent)
+    elif args.policy == "ppo":
+        spec = ("ppo", args.model)
+    else:
+        spec = ("heuristic", args.policy)
     episodes = run_episodes(
         spec, args.episodes, args.seed_base, args.workers,
         frame_skip=args.frame_skip, max_frames=args.max_frames,
     )
     summary = summarize(episodes, args.max_frames)
-    name = f"{args.policy} (k={args.frame_skip})"
+    name = args.agent or f"{args.policy} (k={args.frame_skip})"
     print(format_summary(name, summary))
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
