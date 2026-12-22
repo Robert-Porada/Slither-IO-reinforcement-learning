@@ -83,7 +83,7 @@ def main():
     if run_dir.exists() and any(run_dir.glob("*.pt")):
         sys.exit(f"Run {run_dir} już istnieje — wybierz inny --run-id.")
     run_dir.mkdir(parents=True, exist_ok=True)
-    torch.set_num_threads(2)
+    torch.set_num_threads(1)  # zmierzone: przy 10 workerach 1 wątek > 2 (7.3k vs 5.5k kl/s)
 
     cfg = PPOConfig(
         n_steps=args.n_steps, batch_size=args.batch_size, n_epochs=args.n_epochs,
@@ -165,7 +165,7 @@ def main():
                   f"H {st['entropy']:.2f} kl {st['approx_kl']:.4f} ev {st['explained_var']:.2f}", flush=True)
         if steps * args.frame_skip >= state["next_eval"]:
             state["next_eval"] += args.eval_every_frames
-            evaluate(model, steps, f"{steps * args.frame_skip / 1e6:.0f}M")
+            evaluate(model, steps, f"{steps * args.frame_skip / 1e6:05.1f}M")
         return False
 
     vec = SubprocVecEnv(args.n_envs, seed_base=1_000_000 * (args.seed + 1), env_kwargs=env_kwargs)
