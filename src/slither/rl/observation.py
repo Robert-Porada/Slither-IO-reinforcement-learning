@@ -59,14 +59,27 @@ def obs_slices():
     return out
 
 
+def _column(values):
+    return np.array(values, dtype=np.float64)
+
+
+def _xy(objects):
+    """Współrzędne `object_hitbox` obiektów jako dwie tablice float64.
+
+    Tablice z płaskich list intów są kilkukrotnie szybsze niż `np.array` z listy krotek
+    (setki segmentów wrogów co decyzję), a dają te same wartości.
+    """
+    rects = [o.object_hitbox for o in objects]
+    return _column([r.x for r in rects]), _column([r.y for r in rects])
+
+
 def snapshot(game, last_boost=False):
     """Wyłuskuje z `MainGame` wszystko, czego potrzebuje obserwacja (współrzędne świata)."""
     p = game.player
     half_w, half_h = p.w / 2.0, p.h / 2.0
-    orbs = np.array(
-        [(o.object_hitbox.x + o.r / 2.0, o.object_hitbox.y + o.r / 2.0, o.r) for o in game.orbs],
-        dtype=np.float64,
-    ).reshape(-1, 3)
+    orb_x, orb_y = _xy(game.orbs)
+    orb_r = _column([o.r for o in game.orbs])
+    orbs = np.stack((orb_x + orb_r / 2.0, orb_y + orb_r / 2.0, orb_r), axis=1)
     enemy_heads = np.array(
         [
             (
@@ -81,14 +94,11 @@ def snapshot(game, last_boost=False):
         dtype=np.float64,
     ).reshape(-1, 5)
     # Segment wroga ma ten sam rozmiar co głowa gracza (50x50) — kolizja AABB.
-    enemy_segments = np.array(
-        [
-            (s.object_hitbox.x + s.w / 2.0, s.object_hitbox.y + s.h / 2.0, s.w / 2.0, s.h / 2.0)
-            for e in game.enemies
-            for s in e.segments
-        ],
-        dtype=np.float64,
-    ).reshape(-1, 4)
+    segments = [s for e in game.enemies for s in e.segments]
+    seg_x, seg_y = _xy(segments)
+    seg_hw = _column([s.w for s in segments]) / 2.0
+    seg_hh = _column([s.h for s in segments]) / 2.0
+    enemy_segments = np.stack((seg_x + seg_hw, seg_y + seg_hh, seg_hw, seg_hh), axis=1)
     # Bezpieczna strefa dla ŚRODKA głowy: poza nią prostokąt gracza nachodzi na ścianę.
     top, right, left, bottom = game.walls
     safe_box = (
