@@ -125,11 +125,12 @@ class Player(Object):
                 + (enemy.object_hitbox.y - self.object_hitbox.y) ** 2
             ) ** (1 / 2)
             if dist_to_enemy < MAX_COL_CHECK_DISCT:
-                for segment in enemy.segments:
-                    if self.object_hitbox.colliderect(segment.object_hitbox):
-                        self.reward = REWARD_DEATH
-                        self.death_cause = "enemy"
-                        return True
+                # collidelist = ten sam test co colliderect, ale pętla po segmentach w C.
+                hitboxes = [s.object_hitbox for s in enemy.segments]
+                if self.object_hitbox.collidelist(hitboxes) != -1:
+                    self.reward = REWARD_DEATH
+                    self.death_cause = "enemy"
+                    return True
         # with walls
         for wall in walls:
             if self.object_hitbox.colliderect(wall.object_hitbox):

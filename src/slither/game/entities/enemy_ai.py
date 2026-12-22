@@ -26,13 +26,15 @@ class Enemy(Object):
 
     def update(self, orbs, player) -> None:
         # find closest orb
+        # Porównujemy kwadraty odległości: współrzędne Rect są całkowite, więc kwadraty są
+        # dokładne, a pierwiastek ściśle monotoniczny — ten sam wybrany orb co po pierwiastku.
+        x, y = self.object_hitbox.x, self.object_hitbox.y
         closest_orb = orbs[0]
         dist = float("INFINITY")
         for orb in orbs:
-            dist_to_orb = (
-                (orb.object_hitbox.x - self.object_hitbox.x) ** 2
-                + (orb.object_hitbox.y - self.object_hitbox.y) ** 2
-            ) ** (1 / 2)
+            dx = orb.object_hitbox.x - x
+            dy = orb.object_hitbox.y - y
+            dist_to_orb = dx * dx + dy * dy
             if dist_to_orb < dist:
                 dist = dist_to_orb
                 closest_orb = orb
@@ -60,10 +62,10 @@ class Enemy(Object):
         # Checking colision with plater
         dist_to_player = ((player.object_hitbox.x - self.object_hitbox.x)**2 + (player.object_hitbox.y - self.object_hitbox.y)**2)**(1/2)
         if dist_to_player < MAX_COL_CHECK_DISCT:
-            for segment in player.segments:
-                if self.object_hitbox.colliderect(segment.object_hitbox):
-                    player.reward += REWARD_KILL
-                    return True
+            # collidelist = ten sam test co colliderect, ale pętla po segmentach w C.
+            if self.object_hitbox.collidelist([s.object_hitbox for s in player.segments]) != -1:
+                player.reward += REWARD_KILL
+                return True
         return False
 
     def render(self, window: object, camera: object) -> None:

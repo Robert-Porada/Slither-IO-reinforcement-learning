@@ -22,7 +22,7 @@ def follow_chain(segments, head_hitbox, segment_dis, speed):
         hitbox = segment.object_hitbox
         dx = target.x - hitbox.x
         dy = target.y - hitbox.y
-        vector_len = (dx**2 + dy**2) ** (1 / 2)
+        vector_len = (dx * dx + dy * dy) ** (1 / 2)  # dx, dy całkowite: dx*dx == dx**2
         if vector_len >= segment_dis:
             hitbox.x += dx / vector_len * speed
             hitbox.y += dy / vector_len * speed
