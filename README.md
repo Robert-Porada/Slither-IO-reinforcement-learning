@@ -8,6 +8,7 @@ Using Deep Q-Learning for creating a slither io ai.
 ## Usage
 * Train a new model: `python scripts/train.py`
 * Test a saved model: `python scripts/evaluate.py --model models/model_9_256_256_4.pth`
+* Play the game yourself: `python scripts/play_manual.py` (arrow keys / A,D to steer, Space to boost, ESC to quit) — same engine, hunger and orb setup the agent trains on
 
 ## Bibliography
 * Game code by [Code with Jango](https://www.youtube.com/@CodeWithJango) in [Programming Slither.io in Python](https://www.youtube.com/watch?v=hVR9S_ucIIQ&list=PLAHuYeKGeprmeOtMUln1oapvEiLjIhD3h) series.
