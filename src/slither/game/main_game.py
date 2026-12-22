@@ -169,7 +169,16 @@ class MainGame:
             # self.initialize()
 
         # Updating orb events
+        # Gracz i wrogowie nie ruszają się w tej pętli, więc kolizję orba z kimkolwiek można
+        # najpierw sprawdzić tanio (C) i pominąć orby, których nikt nie dotyka — orb.update
+        # i tak zwróciłby dla nich False. Kolejność i efekty (także quirki) bez zmian.
+        player_hitbox = self.player.object_hitbox
+        enemy_hitboxes = [enemy.object_hitbox for enemy in self.enemies]
         for orb in self.orbs:
+            if not orb.object_hitbox.colliderect(player_hitbox) and (
+                orb.object_hitbox.collidelist(enemy_hitboxes) == -1
+            ):
+                continue
             if orb.update(self.player):
                 self.player.orbs_eaten += 1
                 self.orbs.remove(orb)
