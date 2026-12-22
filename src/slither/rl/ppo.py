@@ -16,7 +16,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.distributions import Categorical
+from torch.distributions import Categorical, Distribution
+
+# Walidacja argumentów Categorical to tylko sprawdzanie (~125 µs/krok w rolloucie) — wyłączamy.
+Distribution.set_default_validate_args(False)
+
+# Wątki torch na czas ppo_update: workery środowisk wtedy czekają, więc rdzenie są wolne.
+UPDATE_THREADS = 4
 
 
 @dataclass
@@ -224,7 +230,10 @@ def train(vec_env, obs_size, n_actions, cfg, total_steps, on_update=None, seed=0
             "returns": torch.as_tensor(returns.reshape(-1)),
         }
         model.train()
+        rollout_threads = torch.get_num_threads()
+        torch.set_num_threads(max(rollout_threads, UPDATE_THREADS))
         stats = ppo_update(model, optimizer, batch, cfg)
+        torch.set_num_threads(rollout_threads)
         stats.update(
             update=update,
             steps=steps,
