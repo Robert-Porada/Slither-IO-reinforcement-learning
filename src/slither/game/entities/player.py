@@ -4,7 +4,6 @@ import numpy as np
 from slither.game.entities.object import Object
 from slither.game.entities.segment import Segment, follow_chain
 from slither.game.config import (
-    PLAYER_SEGMENT_FILE_PATH,
     REWARD_DEATH,
     HUNGER_DECAY,
     STARTING_SCORE,
@@ -24,6 +23,7 @@ class Player(Object):
         super().__init__(x, y, w, h, texture_path)
         self.w = w
         self.h = h
+        self.texture_path = texture_path  # segmenty dostają tę samą teksturę co głowa
         self.legacy_features = legacy_features
 
         self.angle_delta = np.pi / 25
@@ -200,7 +200,7 @@ class Player(Object):
                 new_y,
                 self.w,
                 self.h,
-                PLAYER_SEGMENT_FILE_PATH,
+                self.texture_path,
             )
             self.segments.append(new_segment)
         elif self.score // 100 + self.min_snake_len < len(self.segments):

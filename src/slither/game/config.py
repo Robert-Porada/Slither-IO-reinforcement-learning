@@ -62,3 +62,12 @@ orb_color_texture_paths = [
     asset("Orb_Pink.png"),
     asset("Orb_teal.png"),
 ]
+
+# Kolory węży sterowanych przez agentów w Arenie (menu gry). Celowo inne niż orby (niebieskie,
+# różowe, morskie), boty (czerwone) i gracz-człowiek (zielony).
+AGENT_TEXTURE_PATHS = [
+    asset("snake_yellow.png"),
+    asset("snake_orange.png"),
+    asset("snake_violet.png"),
+    asset("snake_white.png"),
+]

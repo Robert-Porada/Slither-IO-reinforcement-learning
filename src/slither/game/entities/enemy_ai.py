@@ -24,7 +24,16 @@ class Enemy(Object):
         self.segment_dis = self.w / 3
         self.segments = []
 
-    def update(self, orbs, player) -> None:
+    def update(self, orbs, player) -> bool:
+        """Ruch o jedną klatkę; True, gdy głowa wjechała w ciało gracza (wróg ginie)."""
+        self.move(orbs)
+        if self.hits(player):
+            player.reward += REWARD_KILL
+            return True
+        return False
+
+    def move(self, orbs) -> None:
+        """Jedna klatka ruchu: kurs na najbliższy orb, ruch głowy, wzrost, segmenty."""
         # find closest orb
         # Porównujemy kwadraty odległości: współrzędne Rect są całkowite, więc kwadraty są
         # dokładne, a pierwiastek ściśle monotoniczny — ten sam wybrany orb co po pierwiastku.
@@ -59,12 +68,13 @@ class Enemy(Object):
 
         # Updating segments
         follow_chain(self.segments, self.object_hitbox, self.segment_dis, self.player_speed)
-        # Checking colision with plater
+
+    def hits(self, player) -> bool:
+        """Czy głowa tego wroga dotyka segmentu ciała `player`."""
         dist_to_player = ((player.object_hitbox.x - self.object_hitbox.x)**2 + (player.object_hitbox.y - self.object_hitbox.y)**2)**(1/2)
         if dist_to_player < MAX_COL_CHECK_DISCT:
             # collidelist = ten sam test co colliderect, ale pętla po segmentach w C.
             if self.object_hitbox.collidelist([s.object_hitbox for s in player.segments]) != -1:
-                player.reward += REWARD_KILL
                 return True
         return False
 
