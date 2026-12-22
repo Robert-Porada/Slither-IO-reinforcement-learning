@@ -17,13 +17,15 @@ def follow_chain(segments, head_hitbox, segment_dis, speed):
     Arytmetyka i przypisania do Rect (zaokrąglanie do int) są takie same jak w dawnym
     `Segment.update`, więc ruch jest bit-identyczny.
     """
-    target = head_hitbox
+    target_x, target_y = head_hitbox.x, head_hitbox.y
     for segment in segments:
         hitbox = segment.object_hitbox
-        dx = target.x - hitbox.x
-        dy = target.y - hitbox.y
+        x, y = hitbox.x, hitbox.y
+        dx = target_x - x
+        dy = target_y - y
         vector_len = (dx * dx + dy * dy) ** (1 / 2)  # dx, dy całkowite: dx*dx == dx**2
         if vector_len >= segment_dis:
-            hitbox.x += dx / vector_len * speed
-            hitbox.y += dy / vector_len * speed
-        target = hitbox
+            hitbox.x = x + dx / vector_len * speed
+            hitbox.y = y + dy / vector_len * speed
+            x, y = hitbox.x, hitbox.y  # po zaokrągleniu przez Rect
+        target_x, target_y = x, y
