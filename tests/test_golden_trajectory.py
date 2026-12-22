@@ -91,7 +91,11 @@ def _seed(seed):
 
 
 def run_game(ep, game=None, legacy=True):
-    """Odtwarza akcje klatka po klatce bezpośrednio na MainGame."""
+    """Odtwarza akcje klatka po klatce bezpośrednio na MainGame.
+
+    legacy=False haszuje tylko stan gry (bez cech starej obserwacji DQN), dla gry z
+    `legacy_features=False` — tak jak używa jej SlitherGymEnv.
+    """
     game = game or MainGame(headless=True)
     chain = _Chain()
     _seed(ep["seed"])
@@ -146,6 +150,12 @@ def test_game_trajectory_is_bit_identical(ep, game):
 
 
 @pytest.mark.parametrize("ep", _episodes(), ids=_ids())
+def test_game_without_legacy_features_is_bit_identical(ep):
+    got = run_game(ep, MainGame(headless=True, legacy_features=False), legacy=False)
+    assert got == ep["game_core"]
+
+
+@pytest.mark.parametrize("ep", _episodes(), ids=_ids())
 def test_env_trajectory_is_bit_identical(ep):
     got = run_env(ep)
     assert got == ep["env"]
@@ -163,6 +173,7 @@ def generate(actions_path):
               "kills": src["episode"]["kills"], "length": src["episode"]["length"],
               "actions": "".join(str(a) for a in src["actions"])}
         ep["game"] = run_game(ep)
+        ep["game_core"] = run_game(ep, legacy=False)
         ep["env"] = run_env(ep)
         episodes.append(ep)
         print(ep["kind"], ep["seed"], ep["death_cause"], ep["game"]["frames"], "klatek")

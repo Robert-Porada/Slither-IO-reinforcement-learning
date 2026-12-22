@@ -31,8 +31,10 @@ from slither.game.config import (
 
 
 class MainGame:
-    def __init__(self, headless: bool = False) -> None:
+    def __init__(self, headless: bool = False, legacy_features: bool = True) -> None:
         self.headless = headless
+        # Czy Player ma liczyć cechy starej obserwacji DQN (patrz Player.update).
+        self.legacy_features = legacy_features
         if headless:
             # Tryb bez okna i bez limitu FPS — do szybkiego treningu.
             # Sterowniki dummy muszą być ustawione PRZED pygame.init().
@@ -52,6 +54,7 @@ class MainGame:
             START_WIDTH,
             START_HEIGHT,
             PLAYER_SEGMENT_FILE_PATH,
+            self.legacy_features,
         )
 
         self.camera = Camera(
@@ -112,6 +115,7 @@ class MainGame:
             START_WIDTH,
             START_HEIGHT,
             PLAYER_SEGMENT_FILE_PATH,
+            self.legacy_features,
         )
 
         self.orbs.clear()

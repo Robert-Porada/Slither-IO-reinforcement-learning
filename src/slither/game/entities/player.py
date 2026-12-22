@@ -18,10 +18,13 @@ START_HEIGHT = 50
 
 
 class Player(Object):
-    def __init__(self, x: int, y: int, w: int, h: int, texture_path: str) -> None:
+    def __init__(
+        self, x: int, y: int, w: int, h: int, texture_path: str, legacy_features: bool = True
+    ) -> None:
         super().__init__(x, y, w, h, texture_path)
         self.w = w
         self.h = h
+        self.legacy_features = legacy_features
 
         self.angle_delta = np.pi / 25
         self.movement_angle = np.pi * 3 / 2
@@ -60,14 +63,18 @@ class Player(Object):
         self.death_cause = None
         # action = [left, right, straight, boost] in bool
 
-        # find three closest orb local pos
-        self.find_closest_orbs_local_pos(orbs)
+        # Cechy tylko dla starej obserwacji DQN (SlitherEnv); nie wpływają na mechanikę.
+        # SlitherGymEnv ich nie czyta i wyłącza je (legacy_features=False) — sortowanie
+        # orbów i przegląd wszystkich segmentów wrogów zajmowały ~1/4 czasu klatki.
+        if self.legacy_features:
+            # find three closest orb local pos
+            self.find_closest_orbs_local_pos(orbs)
 
-        # find three closest enemy segments local pos
-        self.find_closest_enemies_local_pos(enemies)
+            # find three closest enemy segments local pos
+            self.find_closest_enemies_local_pos(enemies)
 
-        # find distance from walls
-        self.find_distance_from_walls(walls)
+            # find distance from walls
+            self.find_distance_from_walls(walls)
 
         # Moving the player based on action
         if action[3] and self.score > 0:

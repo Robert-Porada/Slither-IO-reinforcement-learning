@@ -50,7 +50,9 @@ class SlitherGymEnv:
         self.frame_skip = frame_skip
         self.max_frames = max_frames
         self.reward_cfg = reward or RewardConfig()
-        self.game = MainGame(headless=True)
+        # legacy_features=False: cechy starej obserwacji DQN liczone w Player.update są tu
+        # zbędne (obserwacja z observation.py), a kosztowne.
+        self.game = MainGame(headless=True, legacy_features=False)
         self._devnull = open(os.devnull, "w")  # gra drukuje "GAME OVER" itp. — wyciszamy
         self._last_boost = False
         self._reset_stats()
