@@ -1,4 +1,4 @@
-import pygame 
+import pygame
 
 from slither.game.entities.object import Object
 
@@ -8,14 +8,22 @@ class Segment(Object):
         super().__init__(x, y, w, h, texture_path)
         self.w = w
         self.h = h
-    
-    def update(self, target_pos, segment_dis, speed):
-        direction = [target_pos[0] - self.object_hitbox.x, target_pos[1] - self.object_hitbox.y]
-        vector_len = (direction[0]**2 + direction[1]**2)**(1/2)
-        if vector_len < segment_dis:
-            return
-        direction[0] /= vector_len
-        direction[1] /= vector_len
 
-        self.object_hitbox.x += direction[0] * speed
-        self.object_hitbox.y += direction[1] * speed
+
+def follow_chain(segments, head_hitbox, segment_dis, speed):
+    """Przesuwa kolejne segmenty w stronę poprzednika (pierwszy goni głowę), po kolei.
+
+    Gorąca pętla (setki segmentów na klatkę), więc bez wywołań metod i list pomocniczych.
+    Arytmetyka i przypisania do Rect (zaokrąglanie do int) są takie same jak w dawnym
+    `Segment.update`, więc ruch jest bit-identyczny.
+    """
+    target = head_hitbox
+    for segment in segments:
+        hitbox = segment.object_hitbox
+        dx = target.x - hitbox.x
+        dy = target.y - hitbox.y
+        vector_len = (dx**2 + dy**2) ** (1 / 2)
+        if vector_len >= segment_dis:
+            hitbox.x += dx / vector_len * speed
+            hitbox.y += dy / vector_len * speed
+        target = hitbox

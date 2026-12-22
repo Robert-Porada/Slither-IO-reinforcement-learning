@@ -2,7 +2,7 @@ import pygame
 import numpy as np
 
 from slither.game.entities.object import Object
-from slither.game.entities.segment import Segment
+from slither.game.entities.segment import Segment, follow_chain
 from slither.game.config import (
     PLAYER_SEGMENT_FILE_PATH,
     REWARD_DEATH,
@@ -115,22 +115,7 @@ class Player(Object):
         self.add_or_remove_player_segments()
 
         # Updating segments
-        for i, segment in enumerate(self.segments):
-            if i == 0:
-                segment.update(
-                    [self.object_hitbox.x, self.object_hitbox.y],
-                    self.segment_dis,
-                    self.player_speed,
-                )
-            else:
-                segment.update(
-                    [
-                        self.segments[i - 1].object_hitbox.x,
-                        self.segments[i - 1].object_hitbox.y,
-                    ],
-                    self.segment_dis,
-                    self.player_speed,
-                )
+        follow_chain(self.segments, self.object_hitbox, self.segment_dis, self.player_speed)
 
         # checking for collisions
         # with enemy
