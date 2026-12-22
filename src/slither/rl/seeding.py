@@ -7,7 +7,7 @@ losowy układ mapy). Jedno wywołanie `seed_everything` seeduje WSZYSTKIE źród
 losowości projektu naraz:
 
 - `random`     — rozmieszczenie orbów/wrogów (game/main_game.py) oraz próbkowanie
-                 replay i ε-greedy (rl/agent.py),
+                 replay i ε-greedy (rl/dqn/agent.py),
 - `numpy`      — na zapas (gdyby get_state/raycast zaczęło losować),
 - `torch`      — inicjalizacja wag sieci i wszelkie operacje stochastyczne.
 

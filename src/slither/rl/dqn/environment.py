@@ -18,7 +18,7 @@ from slither.game.config import (
     REWARD_DELTA_COEF,
     REWARD_DELTA_CLIP,
 )
-from slither.rl.raycast import cast_rays, RAY_STATE_SIZE
+from slither.rl.dqn.raycast import cast_rays, RAY_STATE_SIZE
 
 # Tryb reprezentacji stanu (Krok 1 planu). `legacy` = dotychczasowy wektor 14-wym.;
 # `rays` = wzrok promieniowy (12 promieni × 3 kanały = 36). Flaga A/B czytana raz przy

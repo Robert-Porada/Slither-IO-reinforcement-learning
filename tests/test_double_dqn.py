@@ -9,7 +9,7 @@ import copy
 
 import torch
 
-from slither.rl.model import Linear_Qnet, QTrainer
+from slither.rl.dqn.model import Linear_Qnet, QTrainer
 
 
 def _setup(double):

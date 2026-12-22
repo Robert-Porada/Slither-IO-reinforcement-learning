@@ -17,11 +17,11 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from slither.paths import MODELS_DIR
-from slither.rl.agent import Agent
-from slither.rl.environment import SlitherEnv, STATE_SIZE, STATE_MODE, REWARD_MODE, FRAME_STACK
+from slither.rl.dqn.agent import Agent
+from slither.rl.dqn.environment import SlitherEnv, STATE_SIZE, STATE_MODE, REWARD_MODE, FRAME_STACK
 from slither.rl.seeding import resolve_seed, seed_everything
 
 

@@ -10,14 +10,14 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from slither.rl.agent import Agent, EXPLORATION_FRACTION
-from slither.rl.environment import SlitherEnv, ACTION_SIZE
-from slither.rl.plot_helper import plot
+from slither.rl.dqn.agent import Agent, EXPLORATION_FRACTION
+from slither.rl.dqn.environment import SlitherEnv, ACTION_SIZE
+from slither.rl.dqn.plot_helper import plot
 from slither.rl.recording import EpisodeRecorder, should_record
 from slither.rl.seeding import resolve_seed, seed_everything
-from slither.rl.reporting import (
+from slither.rl.dqn.reporting import (
     MetricsLogger,
     build_run_config,
     generate_report,

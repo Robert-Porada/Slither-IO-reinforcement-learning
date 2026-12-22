@@ -44,7 +44,7 @@ from slither.game.config import (
     NUM_OF_ENEMIES,
     WINDOW_DIMS,
 )
-from slither.rl.agent import (
+from slither.rl.dqn.agent import (
     MAX_MEMORY,
     BATCH_SIZE,
     LR,
@@ -57,7 +57,7 @@ from slither.rl.agent import (
     GRAD_CLIP_NORM,
     TARGET_TAU,
 )
-from slither.rl.environment import (
+from slither.rl.dqn.environment import (
     STATE_SIZE,
     ACTION_SIZE,
     ACTION_LABELS,
@@ -955,7 +955,7 @@ def _page_legacy(pdf, logger, summary):
 def generate_report(run_dir: Path, run_config: dict, logger: MetricsLogger) -> Path:
     """Zapisuje config.json, metrics.csv i report.pdf w katalogu runu. Zwraca ścieżkę PDF.
 
-    Wołane automatycznie na końcu treningu (`scripts/train.py`, blok finally), więc
+    Wołane automatycznie na końcu treningu (`scripts/dqn/train.py`, blok finally), więc
     raport powstaje po każdym runie bez żadnego ręcznego generowania wykresów.
     """
     run_dir.mkdir(parents=True, exist_ok=True)

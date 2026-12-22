@@ -3,8 +3,8 @@ import torch
 import random
 from collections import deque
 
-from slither.rl.model import Linear_Qnet, QTrainer
-from slither.rl.environment import STATE_SIZE, ACTION_SIZE
+from slither.rl.dqn.model import Linear_Qnet, QTrainer
+from slither.rl.dqn.environment import STATE_SIZE, ACTION_SIZE
 
 # Rozmiar replay buffera. Za duży (≈ cała historia runu) trzyma stare tranzycje z losowej
 # wczesnej polityki i ściąga naukę wstecz (off-policy drift) — flaga SLITHER_MAX_MEMORY

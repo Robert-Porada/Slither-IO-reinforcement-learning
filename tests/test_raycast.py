@@ -7,7 +7,7 @@ scenariusze z planu (orb przed głową; brak obiektów; ściana z prawej).
 
 import numpy as np
 
-from slither.rl.raycast import (
+from slither.rl.dqn.raycast import (
     CH_ENEMY,
     CH_ORB,
     CH_WALL,
