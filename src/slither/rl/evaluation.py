@@ -19,7 +19,7 @@ EVAL_SEED_BASE = 10000
 _worker = {}
 
 
-def _make_policy(spec):
+def make_policy(spec):
     kind, arg = spec
     if kind == "heuristic":
         from slither.rl.heuristics import POLICIES
@@ -36,7 +36,7 @@ def _init_worker(spec, env_kwargs):
         import torch
         torch.set_num_threads(1)
     _worker["env"] = SlitherGymEnv(**env_kwargs)
-    _worker["policy"] = _make_policy(spec)
+    _worker["policy"] = make_policy(spec)
 
 
 def _run_episode(seed):
