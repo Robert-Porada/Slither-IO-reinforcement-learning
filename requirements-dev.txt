@@ -1,5 +1,0 @@
-# Test-only dependencies (PPO compatibility tests against Stable-Baselines3).
--r requirements.txt
-pytest
-stable-baselines3==2.9.2
-gymnasium==1.4.0

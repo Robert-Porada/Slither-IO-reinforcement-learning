@@ -83,7 +83,7 @@ takes 7% of a step.
 
 ### PPO implementation
 
-PPO with GAE, written from scratch (`src/slither/rl/ppo.py`). Unit tests cover the GAE computation,
+PPO with GAE, written from scratch (`src/slither/rl/ppo.py`). Unit tests checked the GAE computation,
 one full update step against a reference, and CartPole solved (≥ 475). Defaults:
 
 - separate 256×256 tanh actor and critic;
@@ -122,7 +122,7 @@ points. **Rejected:** aggression bought with lives.
 
 - `scripts/train_control.py pause|resume` suspends a running training to free the CPU.
 - A profiling pass on the game loop made the simulation 1.85× faster without changing behaviour,
-  guarded by a test that replays recorded games frame by frame. 10M frames now take about 22 minutes.
+  checked by replaying recorded games frame by frame. 10M frames now take about 22 minutes.
 
 ### E5: the E3b recipe for 30M frames
 

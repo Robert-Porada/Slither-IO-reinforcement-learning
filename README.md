@@ -366,13 +366,12 @@ move is played. The **O** key shows the same overlay in the game.
   of the 7 runs of 10M frames, the final version did better on the test than the one validation
   picked (one tie). Every number in this README comes from the 100-game test.
 - **The game was never changed to help the agent.** Training was made faster (caching textures:
-  2.3–6×, then a profiling pass on the game loop: 1.85×) without changing how the game plays: a test
-  replays recorded games and checks that every frame is identical. The menu's multi-snake version of
-  the game is checked the same way against the training game.
+  2.3–6×, then a profiling pass on the game loop: 1.85×) without changing how the game plays: recorded games were replayed and
+  matched frame by frame. The menu's multi-snake version of the game was checked the same way
+  against the training game.
 
 ```bash
 python scripts/eval_policy.py --agent ppo_E5        # run the test for any agent
-python -m pytest tests                              # 63 tests
 ```
 
 ## Limitations and next steps
@@ -401,7 +400,6 @@ src/slither/
 scripts/         play.py, train_ppo.py, eval_policy.py, plot_run.py, train_control.py, dqn/
 models/          ppo_E2 … ppo_E6 (.pt) and the DQN models (.pth)
 docs/            EXPERIMENTS.md, media/
-tests/           observation, environment, PPO, arena and recorded-trajectory tests
 ```
 
 <details>
