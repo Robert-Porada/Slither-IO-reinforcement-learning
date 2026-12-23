@@ -3,7 +3,7 @@
 Przykłady:
     python scripts/eval_policy.py --policy greedy
     python scripts/eval_policy.py --policy ppo --model models/ppo_E5.pt
-    python scripts/eval_policy.py --agent dqn_2026      # dowolny agent z slither.rl.zoo (Arena)
+    python scripts/eval_policy.py --agent dqn_v2        # dowolny agent z slither.rl.zoo (Arena)
 """
 
 import argparse

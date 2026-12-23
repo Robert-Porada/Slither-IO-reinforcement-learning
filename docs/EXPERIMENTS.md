@@ -13,14 +13,14 @@ The full chain of attempts behind the agents in this repository. Each entry foll
 
 During training, 30 validation games on seeds 20000+ every 1M frames pick the `best` checkpoint.
 
-## Phase 0: DQN (2024 – June 2026)
+## Phase 0: DQN
 
 The original agent and a long series of fixes. "Orbs" here are per training game at the end of
 training (2000-step games with exploration), so they are lower than test numbers.
 
 | Step | Change | Orbs / game | Takeaway |
 |---|---|---|---|
-| 2024 | original DQN: 9 features, hybrid 4-output action | — | Bellman update indexed the wrong actions; evaluation loaded an untrained network |
+| v1 | original DQN: 9 features, hybrid 4-output action | — | starting point |
 | fixes 1–6 | Bellman indexing, state representation, detached targets, loss, 6 discrete actions | ≈ random | implementation bugs had been hiding everything |
 | runs 7–15 | target network, reward scaling, death metrics, heading-alignment shaping | 1.0–4.7 | different energy model, not comparable; walls and hunger dominate deaths |
 | step 1 | 12 rays × 3 channels instead of features | 1.01 | rays 30° apart miss ~80% of orbs |
@@ -32,10 +32,10 @@ training (2000-step games with exploration), so they are lower than test numbers
 | buffer 75k + soft target + γ 0.97 | | 1.07 | value collapse: small buffer and low γ hurt |
 | big buffer + soft τ 0.005 + ε floor 0.10, 8000 games | | **1.97** | best and first stable DQN |
 
-**Test protocol:** DQN 2024 **0.4** orbs, DQN 2026 (the last row) **2.3** orbs, both 0% survival
+**Test protocol:** DQN v1 **0.4** orbs, DQN v2 (the last row) **2.3** orbs, both 0% survival
 (they starve). Random play scores 1.6.
 
-**Diagnosis that ended Phase 0.** The problem was not the hyperparameters:
+**Diagnosis that ended Phase 0.** The causes were outside the learner's settings:
 
 1. the observation: world-frame angles, no distances to orbs, a sign error shifting orb
    positions by the orb's size, thin rays;
@@ -44,7 +44,7 @@ training (2000-step games with exploration), so they are lower than test numbers
 4. A/B tests on a single seed;
 5. checkpoints saved by energy rather than test score.
 
-## Phase 1: PPO from scratch (December 2026)
+## Phase 1: PPO from scratch
 
 ### Preparation
 
@@ -91,7 +91,7 @@ one full update step against a reference, and CartPole solved (≥ 475). Default
 - learning rate 3·10⁻⁴ annealed, clip 0.2, entropy 0.01;
 - reward normalisation.
 
-### E2: PPO v1, 10M frames
+### E2: first PPO agent, 10M frames
 
 **Setup:** γ 0.99, reward +1 orb / +5 kill / −10 death.
 
@@ -99,7 +99,7 @@ one full update step against a reference, and CartPole solved (≥ 475). Default
 the heuristic on orbs.
 
 **Diagnosis:** replays of the deaths showed that the danger signal rose for 8 decisions before each
-crash, and the agent kept boosting 77% of the time. It perceived the risk and did not value it.
+crash, and the agent kept boosting 77% of the time. With death at −10, the risk was cheap.
 
 **Decision:** change the values. First a longer horizon, then a costlier death.
 
@@ -160,9 +160,9 @@ In 5 of the 7 runs of 10M frames, the final checkpoint tested better than the va
 
 | Agent | Orbs [95% CI] | Kills | Survival |
 |---|---|---|---|
-| DQN 2024 | 0.4 [0.3, 0.5] | 0.00 | 0% |
+| DQN v1 | 0.4 [0.3, 0.5] | 0.00 | 0% |
 | random | 1.6 [1.2, 2.0] | 0.00 | 0% |
-| DQN 2026 | 2.3 [1.7, 2.9] | 0.03 | 0% |
+| DQN v2 | 2.3 [1.7, 2.9] | 0.03 | 0% |
 | greedy | 63.5 [49.8, 79.2] | 1.17 | 3% |
 | potential field | 200.3 [182.6, 218.3] | 3.12 | 79% |
 | PPO E2 | 219.0 [193.4, 244.3] | 3.70 | 19% |

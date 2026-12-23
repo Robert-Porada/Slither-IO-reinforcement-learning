@@ -13,7 +13,7 @@ from slither.paths import MODELS_DIR
 class AgentSpec:
     key: str
     name: str        # krótka nazwa (podpis nad wężem, HUD)
-    kind: str        # "ppo" | "dqn2026" | "dqn2024" | "heuristic"
+    kind: str        # "ppo" | "dqn_v2" | "dqn_v1" | "heuristic"
     source: str      # plik w models/ albo nazwa heurystyki
     summary: str     # jedno zdanie do menu
     orbs: float      # orby/epizod na protokole testowym
@@ -44,10 +44,10 @@ AGENTS = [
               "Hand-written: steer to the nearest orb", 63.5, 1.17, 0.03),
     AgentSpec("random", "Random", "heuristic", "random",
               "Random steering, the floor", 1.6, 0.00, 0.00),
-    AgentSpec("dqn_2026", "DQN 2026", "dqn2026", "best_dqn_model.pth",
-              "Best DQN after the 2026 fixes (decides every frame)", 2.3, 0.03, 0.00),
-    AgentSpec("dqn_2024", "DQN 2024", "dqn2024", "model_9_256_256_4.pth",
-              "The original 2024 DQN", 0.4, 0.00, 0.00),
+    AgentSpec("dqn_v2", "DQN v2", "dqn_v2", "best_dqn_model.pth",
+              "DQN after the fixes (decides every frame)", 2.3, 0.03, 0.00),
+    AgentSpec("dqn_v1", "DQN v1", "dqn_v1", "model_9_256_256_4.pth",
+              "The original DQN", 0.4, 0.00, 0.00),
 ]
 
 BY_KEY = {a.key: a for a in AGENTS}

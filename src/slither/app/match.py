@@ -18,6 +18,7 @@ from slither.game.config import (
 from slither.rl.controllers import PPOController, make_snake
 from slither.rl.observation import (
     DANGER_RANGE,
+    ENEMY_RANGE,
     FOOD_RANGE,
     N_SECTORS,
     SECTOR_WIDTH,
@@ -30,6 +31,7 @@ HUMAN_COLOR = (16, 255, 0)
 AGENT_RESPAWN_FRAMES = 120
 SPEEDS = (1, 2, 4)
 HEAD = START_WIDTH / 2
+OBS_LAYERS = ("food", "top", "danger", "walls", "enemies")
 
 # Granice świata (zewnętrzne krawędzie ścian) — do widoku całej mapy.
 WORLD_X0 = -WINDOW_DIMS[0] - WALL_PADDING
@@ -59,6 +61,7 @@ class Match:
         self.paused = False
         self.speed_idx = 0
         self.show_obs = False
+        self.show_labels = True
         self.fonts = {
             "label": pygame.font.Font(None, 22),
             "hud": pygame.font.Font(None, 24),
@@ -169,7 +172,8 @@ class Match:
         self.arena.render(window, self.camera)
         if self.show_obs:
             self._draw_observation(window)
-        self._draw_labels(window, self.camera.translate, 1.0)
+        if self.show_labels:
+            self._draw_labels(window, self.camera.translate, 1.0)
 
     def _draw_overview(self, window):
         self.arena.render(self.world, self.world_camera)
@@ -185,7 +189,8 @@ class Match:
             wx, wy = self.world_camera.translate(x, y)
             return offset[0] + wx * scale, offset[1] + wy * scale
 
-        self._draw_labels(window, to_screen, scale)
+        if self.show_labels:
+            self._draw_labels(window, to_screen, scale)
 
     def _draw_labels(self, window, to_screen, scale):
         font = self.fonts["label"]
@@ -193,19 +198,27 @@ class Match:
             if not s.alive:
                 continue
             x, y = to_screen(s.body.object_hitbox.x + HEAD, s.body.object_hitbox.y)
-            text = font.render(s.name, True, color)
-            window.blit(text, (x - text.get_width() / 2, y - 22))
+            # Biały tekst na ciemnym tle + kropka w kolorze węża: podpis nie zlewa się z ciałem.
+            text = font.render(s.name, True, (245, 245, 245))
+            w, h = text.get_width() + 24, text.get_height() + 6
+            left, top = x - w / 2, y - 10 - h
+            pill = pygame.Surface((w, h), pygame.SRCALPHA)
+            pygame.draw.rect(pill, (0, 0, 0, 170), pill.get_rect(), border_radius=h // 2)
+            window.blit(pill, (left, top))
+            pygame.draw.circle(window, color, (left + 10, top + h / 2), 4)
+            window.blit(text, (left + 18, top + 3))
 
-    def _draw_observation(self, window):
-        """Co widzi oglądany agent PPO: sektory jedzenia, zagrożenia, promienie ścian, cele."""
+    def _draw_observation(self, window, layers=OBS_LAYERS):
+        """Co widzi oglądany agent PPO: sektory jedzenia, 5 najbliższych orbów, zagrożenia,
+        promienie ścian, głowy wrogów (`layers` = podzbiór OBS_LAYERS)."""
         controller = self.controllers[self.target]
         snake = self.snakes[self.target]
         if not isinstance(controller, PPOController) or controller.obs is None or not snake.alive:
             return
         obs, sl = controller.obs.astype(np.float64), obs_slices()  # float64 = float (pygame)
-        body = snake.body
-        hx, hy = self.camera.translate(body.object_hitbox.x + HEAD, body.object_hitbox.y + HEAD)
-        heading = body.movement_angle
+        # Rysujemy od pozycji i kursu z chwili decyzji (obs odświeża się co 4 klatki).
+        x, y, heading = controller.pose
+        hx, hy = self.camera.translate(x, y)
         layer = pygame.Surface(WINDOW_DIMS, pygame.SRCALPHA)
 
         def point(bearing, dist):
@@ -216,21 +229,31 @@ class Match:
         for k in range(N_SECTORS):
             b0, b1 = (k - 0.5) * SECTOR_WIDTH, (k + 0.5) * SECTOR_WIDTH
             # Pierścień sektorów: długość = bliskość najbliższego orba, krycie = wartość jedzenia.
-            if food[k, 0] > 0:
+            if "food" in layers and food[k, 0] > 0:
                 outer = 45 + 90 * food[k, 0]
                 ring = [point(b0, 40), point(b1, 40), point(b1, outer), point(b0, outer)]
                 pygame.draw.polygon(layer, (90, 255, 120, int(70 + 150 * food[k, 1])), ring)
-            if danger[k] > 0:
+            if "danger" in layers and danger[k] > 0:
                 d = HEAD + (1 - danger[k]) * DANGER_RANGE
                 pygame.draw.line(layer, (255, 30, 30, 255), point(k * SECTOR_WIDTH, HEAD), point(k * SECTOR_WIDTH, d), 6)
-            if walls[k] > 0:
+            if "walls" in layers and walls[k] > 0:
                 d = (1 - walls[k]) * WALL_RANGE
                 pygame.draw.line(layer, (230, 230, 230, 110), point(k * SECTOR_WIDTH, HEAD), point(k * SECTOR_WIDTH, d), 2)
         top = obs[sl["food_top"]].reshape(-1, 4)
         for cos_b, sin_b, dist, size in top:
-            if size > 0:
+            if "top" in layers and size > 0:
                 b = math.atan2(sin_b, cos_b)
                 pygame.draw.line(layer, (120, 255, 150, 200), (hx, hy), point(b, dist * FOOD_RANGE), 2)
+        # Głowy wrogów: pierścień w miejscu głowy + strzałka kierunku ruchu (długość ~ prędkość).
+        for cos_b, sin_b, dist, cos_h, sin_h, speed in obs[sl["enemies"]].reshape(-1, 6):
+            if "enemies" in layers and 0 < dist < 1:
+                ex, ey = point(math.atan2(sin_b, cos_b), dist * ENEMY_RANGE)
+                pygame.draw.circle(layer, (255, 255, 255, 230), (ex, ey), 20, 3)
+                h = heading + math.atan2(sin_h, cos_h)
+                tip = (ex + math.cos(h) * (30 + 30 * speed), ey + math.sin(h) * (30 + 30 * speed))
+                pygame.draw.line(layer, (255, 255, 255, 230), (ex, ey), tip, 3)
+                wing = [(tip[0] - math.cos(h + w) * 12, tip[1] - math.sin(h + w) * 12) for w in (0.5, -0.5)]
+                pygame.draw.polygon(layer, (255, 255, 255, 230), [tip, *wing])
         window.blit(layer, (0, 0))
 
     def _draw_hud(self, window):

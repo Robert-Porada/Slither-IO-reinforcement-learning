@@ -38,11 +38,14 @@ class PPOController:
         self.frame = 0
         self.action = 2
         self.obs = None
+        self.pose = None  # (x, y, kurs) środka głowy w chwili liczenia `obs` — do nakładki
 
     def act(self, arena, snake):
         if self.frame % PPO_FRAME_SKIP == 0:
             last_boost = bool(self.action // 3) if self.frame else False
             self.obs = build_observation(snapshot(perspective(arena, snake), last_boost))
+            b = snake.body
+            self.pose = (b.object_hitbox.x + b.w / 2, b.object_hitbox.y + b.h / 2, b.movement_angle)
             with torch.no_grad():
                 logits = self.model.actor(torch.as_tensor(self.obs, dtype=torch.float32))
             self.action = int(logits.argmax().item())
@@ -85,8 +88,8 @@ def _mlp_from_state_dict(state_dict):
     return net.eval()
 
 
-class DQN2026Controller:
-    """DQN z 2026: 14 cech × stack 2 klatek, 6 akcji, decyzja co klatkę.
+class DQNv2Controller:
+    """DQN v2 (po poprawkach): 14 cech × stack 2 klatek, 6 akcji, decyzja co klatkę.
 
     Cechy liczy `Player.update` (legacy_features=True), tak jak w treningu.
     """
@@ -114,8 +117,8 @@ class DQN2026Controller:
         return to_game_action(int(q.argmax().item()))
 
 
-class DQN2024Controller:
-    """Pierwotny DQN z 2024 (commit 8740907): 9 cech, wyjście hybrydowe (3 ruchy + boost > 0.5).
+class DQNv1Controller:
+    """DQN v1, pierwotny (commit 8740907): 9 cech, wyjście hybrydowe (3 ruchy + boost > 0.5).
 
     Cechy odtworzone 1:1 z ówczesnego `Agent.get_state`, łącznie z jego błędem
     normalizacji kąta (`angle / 2 * pi` zamiast `angle / (2 * pi)`).
@@ -147,10 +150,10 @@ def make_controller(spec):
         return PPOController(spec.path)
     if spec.kind == "heuristic":
         return HeuristicController(spec.source)
-    if spec.kind == "dqn2026":
-        return DQN2026Controller(spec.path)
-    if spec.kind == "dqn2024":
-        return DQN2024Controller(spec.path)
+    if spec.kind == "dqn_v2":
+        return DQNv2Controller(spec.path)
+    if spec.kind == "dqn_v1":
+        return DQNv1Controller(spec.path)
     raise ValueError(f"Nieznany typ agenta: {spec.kind}")
 
 
