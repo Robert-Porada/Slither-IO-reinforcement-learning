@@ -1,4 +1,19 @@
-
-__pycache__
-venv
+__pycache__/
+venv/
+.venv/
 *.pdf
+*.egg-info/
+build/
+dist/
+
+# Locally-generated docs/notes that should not be committed
+internal_docs/
+
+# Local tooling config
+.claude/
+CLAUDE.md
+
+# Trained model checkpoints / training artifacts (the showcased PPO models are tracked)
+models/*
+!models/ppo_*.pt
+!models/best_dqn_model.pth
