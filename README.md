@@ -340,9 +340,10 @@ I get +100 energy, and your body turns into orbs. The agents treat other snakes 
 
 The clip pauses the game and builds up E5's input one part at a time, then plays on at 20% speed. On
 the right is the network that picks the move. Each input neuron lights up with its value, in the same
-colours as the overlay; the rings are the 16 directions around the head, with the front at the top.
-The signal then passes through two hidden layers (20 of the 256 neurons in each are drawn) to the 6
-actions, and the brightest action is played. The **O** key shows the same overlay in the game.
+colours as the overlay; the rings are the 16 directions around the head and turn with the snake, so
+food up and to the right of the head lights the neurons up and to the right. The signal then passes
+through two hidden layers (20 of the 256 neurons in each are drawn) to the 6 moves, and the strongest
+move is played. The **O** key shows the same overlay in the game.
 
 | | PPO E5 |
 |---|---|
@@ -397,7 +398,7 @@ src/slither/
 ├── rl/          observation, gym-style environment, PPO, heuristics, evaluation, agent registry (zoo.py)
 │   └── dqn/     the first approach (DQN), kept runnable
 └── app/         the in-game menu
-scripts/         play.py, train_ppo.py, eval_policy.py, record.py, plot_run.py, train_control.py, dqn/
+scripts/         play.py, train_ppo.py, eval_policy.py, plot_run.py, train_control.py, dqn/
 models/          ppo_E2 … ppo_E6 (.pt) and the DQN models (.pth)
 docs/            EXPERIMENTS.md, media/
 tests/           observation, environment, PPO, arena and recorded-trajectory tests
@@ -411,9 +412,6 @@ tests/           observation, environment, PPO, arena and recorded-trajectory te
 python scripts/train_ppo.py --run-id my_run --gamma 0.995 --r-death -50 --total-frames 30000000
 python scripts/train_control.py pause    # free the CPU for a while, then: resume
 python scripts/plot_run.py internal_docs/experiments/runs/my_run   # learning curves
-
-# record a clip (40% speed by default)
-python scripts/record.py --agents ppo_E5 --seed 10071 --focus kills --out clip.gif
 
 # the first approach
 python scripts/dqn/train.py
