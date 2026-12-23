@@ -156,6 +156,27 @@ was on the lucky side.
 In 5 of the 7 runs of 10M frames, the final checkpoint tested better than the validation-picked one
 (one tie). 30 validation games are too few to select on.
 
+### Side experiment: DQN with the PPO setup
+
+The question: was the Phase 0 failure the algorithm or the setup? A Double DQN (Huber loss, 3-step
+returns, soft target update, 1M replay buffer, ε 1 → 0.05 over 1.5M frames) got the PPO setup: the
+106-number input, 6 moves, a decision every 4 frames, reward +1/+5/−50, γ 0.995, a 256×256 network and
+10 parallel games. One run, planned for 15M frames.
+
+- Validation rose to **204 orbs and 70% survival at 3M frames** (52 → 123 → 204), close to PPO E3b
+  at the same point (219 orbs).
+- Then it fell apart: 97 orbs at 5M, 45 at 11M, with survival near 0% and kills rising to 13 per game.
+  The mean value estimate grew from 3.2 at 4M frames to 9.4 at 12M. Stopped at 12M frames.
+- **3M checkpoint, test:** 194.1 [178.0, 211.2], ≈ 2.7 kills, 68% survival: level with the
+  potential-field heuristic on orbs (200.3), below it on survival (79%).
+- **10M checkpoint, test:** 60.5 [47.3, 75.4], 10.77 kills, 0% survival, 9 s per game on average.
+  72 kills per minute of play against 15 for E5, the highest of any agent. About 80% of its orbs come
+  from killed bots, and it spends half its time in the fixed area where bots respawn (a fifth of the
+  map), where it makes two thirds of its kills.
+
+**Not pursued further:** the Phase 0 failure came mostly from the setup. With the PPO setup the DQN
+learns, but is unstable without further tuning, while PPO holds its level.
+
 ## Summary
 
 | Agent | Orbs [95% CI] | Kills | Survival |
@@ -171,6 +192,8 @@ In 5 of the 7 runs of 10M frames, the final checkpoint tested better than the va
 | PPO E4 | 215.1 [189.0, 240.2] | 6.07 | 43% |
 | **PPO E5** | **323.8 [294.6, 351.8]** | **10.03** | 59% |
 | PPO E6 | 259.2 [237.1, 280.0] | 2.78 | 68% |
+| DQN, PPO setup, 3M | 194.1 [178.0, 211.2] | ≈ 2.7 | 68% |
+| DQN, PPO setup, 10M | 60.5 [47.3, 75.4] | 10.77 | 0% |
 
 L1 ✔ (every PPO agent), L3 ✔ (E5), L2 ✘ (best survival 69%, against a target of 90%).
 

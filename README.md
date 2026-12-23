@@ -31,7 +31,7 @@ algorithm, PPO, each changing one thing.
 <a href="#what-this-is">The game</a> ·
 <a href="#how-the-agents-are-trained-and-scored">Training and scoring</a> ·
 <a href="#from-random-to-hunter-how-the-agent-got-here">From random to hunter</a> ·
-<a href="#why-the-dqn-never-learned">Why the DQN failed</a> ·
+<a href="#why-the-first-dqn-never-learned">Why the first DQN failed</a> ·
 <a href="#play-with-the-agents">Play with the agents</a> ·
 <a href="#how-the-best-agent-works">How it works</a>
 </p>
@@ -53,7 +53,7 @@ The repository has two parts:
   if you run out of energy. A bot dies if its head touches *your* body; you get +100 energy and its
   body turns into orbs.
 - **The reinforcement learning.** Agents that learn to play from the game alone: first a Deep
-  Q-Network (DQN), which never really learned, then PPO (Proximal Policy Optimization), written from
+  Q-Network (DQN), which never really learned in its original setup, then PPO (Proximal Policy Optimization), written from
   scratch in PyTorch, which produced the agents shown here. PPO learns which move to make directly and
   limits how far each training update can change that choice, which keeps learning stable.
 
@@ -66,7 +66,7 @@ an in-game menu puts the trained agents back on screen, where you can watch them
   snake dies or when it reaches **6000 frames (50 seconds)**, whichever comes first. A snake still
   alive at the cap has **survived** the game.
 - **Moves.** The PPO agents choose every 4 frames (30 times per second) between 6 actions: turn left,
-  turn right or go straight, each with or without boost. The DQN agents chose every frame.
+  turn right or go straight, each with or without boost. The first DQN agents chose every frame.
 - **Reward.** What the agent learns to maximise. For the PPO agents: +1 per orb, +5 per bot killed,
   and a penalty for dying (−10 at first, −50 from E3b on). Nothing else: no points for staying alive
   and no penalty for hunger.
@@ -130,7 +130,7 @@ What changed:
 <li>the standard DQN stabilisers: a target network, Double DQN, gradient clipping and a large replay buffer, with a learning step after every move;</li>
 <li>reward variants: change in energy, and a bonus for moving towards food.</li>
 </ul>
-Together they bought about two orbs; <a href="#why-the-dqn-never-learned">below</a> is why so little.
+Together they bought about two orbs; <a href="#why-the-first-dqn-never-learned">below</a> is why so little.
 <b>Decision: start over.</b> First, measure what hand-written players can do, then rebuild the input,
 the reward and the learning algorithm.
 </td></tr>
@@ -144,7 +144,7 @@ Hand-written: always steer to the nearest orb. The three bots in the game follow
 <td align="center"><img src="docs/media/greedy.gif" width="420" alt="Greedy heuristic"></td>
 </tr>
 <tr><td colspan="2">
-Almost 30 times the best DQN, with one line of logic. It ignores enemies, so 88% of its games end
+Almost 30 times DQN v2, with one line of logic. It ignores enemies, so 88% of its games end
 head-first in a bot. This became the first bar: <b>a learned agent must beat 64 orbs</b>.
 </td></tr>
 
@@ -236,7 +236,7 @@ of any agent. Survival dropped from 69% to 59%, since hunting means more time ne
 
 ### Dead ends
 
-Two experiments that looked sensible and made things worse. Both are kept because each one ruled out a direction.
+Three experiments that looked sensible and did worse than the final recipe. All are kept because each one ruled out a direction.
 
 <table>
 <tr>
@@ -265,9 +265,29 @@ Survival stayed where it was (68% vs 69%), while orbs fell 13% and kills 39%: th
 passive. At −50 the penalty had already done what it could. The remaining deaths call for better
 perception, not a bigger penalty.
 </td></tr>
+
+<tr>
+<td>
+<h3>DQN with the PPO setup: bloodthirsty</h3>
+<b>60.5</b> orbs · <b>10.8</b> kills · survives <b>0%</b><br><br>
+The algorithm of rows 1–2, written anew and given everything PPO got in row 5: the same input, moves,
+decision rate, reward and network. Tested at 10M frames.
+</td>
+<td align="center"><img src="docs/media/dqn_hunter.gif" width="420" alt="Bloodthirsty DQN agent"></td>
+</tr>
+<tr><td colspan="2">
+With the PPO setup the DQN did learn. After 3M frames it matched the potential-field heuristic on
+orbs (194 orbs and 68% survival in the test, against 200 and 79%). Then its estimates of how good
+each move is kept growing, and it turned almost entirely to hunting. This is the purest hunting
+strategy seen in the project: 72 kills per minute of play, against 15 for E5. About 80% of its orbs
+come from the bots it kills, and it waits where new bots appear (see Limitations). It is far too
+risky: no test game survives, and the average game lasts 9 seconds. There was a single run, stopped
+at 12M frames.<br>
+<sub>This clip is the start of the best validation game (378 orbs, 93 kills in 45 seconds), not a typical one.</sub>
+</td></tr>
 </table>
 
-## Why the DQN never learned
+## Why the first DQN never learned
 
 A DQN learns an estimate of how good each move is. From one training run to the next these estimates
 either exploded (to about 2000) or collapsed to zero, while the score stayed at 1–3 orbs. The
@@ -289,7 +309,8 @@ in what the network was given:
 
 The PPO setup in row 5 answers each point: an input measured from the snake's head, with distances
 and sizes; a decision every 4 frames; a reward for orbs, kills and death only; and a fixed test, with
-hand-written baselines measured before any training.
+hand-written baselines measured before any training. Given that same setup, a DQN did learn: it
+reached the heuristic's score within 3M frames, then became the bloodthirsty hunter in Dead ends.
 
 ## PPO training and test results
 
@@ -384,6 +405,10 @@ python scripts/eval_policy.py --agent ppo_E5        # run the test for any agent
   sometimes only one, and which one is hard to tell from the screen. It comes from how the game checks
   collisions (box-shaped hitboxes, snakes and bots tested one after another), and it is hard to learn.
   Fixing it would change the game every agent here was trained and measured on, so it stays as it is.
+- **Bots always respawn in the same area.** A killed bot comes back as a short snake inside one fixed
+  rectangle, about a fifth of the map. The bloodthirsty DQN (Dead ends) learned to wait there: it
+  spends half its time in that area and makes two thirds of its kills there. Spawning bots anywhere
+  would also change the game every agent was measured on, so it stays as well.
 - **The agents only ever trained against simple bots.** Against each other (in the menu) they are
   playing a game they never saw. Training them against copies of themselves (self-play) is the natural
   next experiment.
