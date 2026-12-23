@@ -336,10 +336,13 @@ I get +100 energy, and your body turns into orbs. The agents treat other snakes 
 
 ## How the best agent works
 
-<p align="center"><img src="docs/media/observation.gif" width="640" alt="What the PPO agent observes, explained step by step"></p>
+<p align="center"><img src="docs/media/agent_network.gif" width="880" alt="What the PPO agent observes and how its network turns that into a move, explained step by step"></p>
 
-The clip pauses the game and builds up E5's input one part at a time, then plays on at 20% speed.
-The **O** key shows the same overlay in the game.
+The clip pauses the game and builds up E5's input one part at a time, then plays on at 20% speed. On
+the right is the network that picks the move. Each input neuron lights up with its value, in the same
+colours as the overlay; the rings are the 16 directions around the head, with the front at the top.
+The signal then passes through two hidden layers (20 of the 256 neurons in each are drawn) to the 6
+actions, and the brightest action is played. The **O** key shows the same overlay in the game.
 
 | | PPO E5 |
 |---|---|
