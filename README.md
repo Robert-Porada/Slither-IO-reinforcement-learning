@@ -15,7 +15,7 @@ A slither.io-style snake game written in Python, and reinforcement-learning agen
 <p align="center">
   <img src="docs/media/ppo_E5.gif" width="640" alt="The trained agent (yellow) wrapping around red bots, which run into its body and turn into orbs">
   <br>
-  <sub>The trained agent (yellow) against three bots (red), at half speed. A bot that runs into the agent's body dies and turns into a trail of orbs.</sub>
+  <sub>The trained agent (yellow) against three bots (red), at 40% speed. A bot that runs into the agent's body dies and turns into a trail of orbs.</sub>
 </p>
 
 Nobody showed the agent how to play. It sees 106 numbers describing what is around its head, picks
@@ -24,14 +24,14 @@ enough practice it started to hunt: it wraps around a bot until the bot runs int
 the orbs the dead bot leaves behind.
 
 This README follows the whole path to that agent: a first attempt with a Deep Q-Network that never
-learned, two hand-written players used as a yardstick, and a series of PPO experiments that each
-changed one thing.
+learned, two hand-written players used as a yardstick, and a series of experiments with a second
+algorithm, PPO, each changing one thing.
 
 <p align="center">
 <a href="#what-this-is">The game</a> ·
 <a href="#how-the-agents-are-trained-and-scored">Training and scoring</a> ·
 <a href="#from-random-to-hunter-how-the-agent-got-here">From random to hunter</a> ·
-<a href="#what-held-learning-back-and-what-fixed-it">What held learning back</a> ·
+<a href="#why-the-dqn-never-learned">Why the DQN failed</a> ·
 <a href="#play-with-the-agents">Play with the agents</a> ·
 <a href="#how-the-best-agent-works">How it works</a>
 </p>
@@ -43,47 +43,48 @@ python scripts/play.py        # menu: play, watch the agents, play against them,
 
 ## What this is
 
-The repository has two parts, deliberately kept apart:
+The repository has two parts:
 
-- **The game** (`src/slither/game/`). A pygame clone of slither.io in a walled arena. You steer a snake
-  (left / right / boost), eat orbs, and avoid three bot snakes that chase the nearest orb. Energy is
-  your score and your life: it starts at 100, drains by 1 every frame (120 frames per second) and
-  2 per frame while boosting, and refills with every orb. More energy means a longer snake.
-  You die if your head touches a bot's body, if you hit a wall, or if you run out of energy. A bot dies if
-  its head touches *your* body; you get +100 energy and its body turns into orbs.
-- **The reinforcement learning** (`src/slither/rl/`). Agents that learn to play from the game alone:
-  first a Deep Q-Network, which never really learned, then an egocentric observation and a PPO agent
-  written from scratch in PyTorch, which produced the agents shown here.
+- **The game.** A pygame clone of slither.io in a walled arena. You steer a snake (left / right /
+  boost), eat orbs, and avoid three bot snakes that chase the nearest orb. Energy is your score and
+  your life: it starts at 100, drains by 1 every frame (120 frames per second) and by 2 while
+  boosting, and refills with every orb, so a new snake starves in under a second if it finds no food.
+  More energy means a longer snake. You die if your head touches a bot's body, if you hit a wall, or
+  if you run out of energy. A bot dies if its head touches *your* body; you get +100 energy and its
+  body turns into orbs.
+- **The reinforcement learning.** Agents that learn to play from the game alone: first a Deep
+  Q-Network (DQN), which never really learned, then PPO (Proximal Policy Optimization), written from
+  scratch in PyTorch, which produced the agents shown here. PPO learns which move to make directly and
+  limits how far each training update can change that choice, which keeps learning stable.
 
-Training and evaluation run headless, and the game code never imports anything from `rl/`. The in-game menu
-(`src/slither/app/`) puts the agents back into the game with you.
+The two are kept separate. Training runs the game without a window, much faster than real time, and
+an in-game menu puts the trained agents back on screen, where you can watch them or play against them.
 
 ## How the agents are trained and scored
 
 - **A game.** The agent controls one snake on the walled map, with three bots. A game ends when the
-  snake dies or when it reaches **6000 frames (50 seconds)**, whichever comes first. The cap keeps games
-  comparable; a snake still alive at the cap has **survived** the game.
-- **Starvation.** Energy drains every frame, so a snake that stops eating dies. A new snake has
-  100 energy, which lasts 100 frames, less than a second: it has to find food immediately.
+  snake dies or when it reaches **6000 frames (50 seconds)**, whichever comes first. A snake still
+  alive at the cap has **survived** the game.
 - **Moves.** The PPO agents choose every 4 frames (30 times per second) between 6 actions: turn left,
   turn right or go straight, each with or without boost. The DQN agents chose every frame.
 - **Reward.** What the agent learns to maximise. For the PPO agents: +1 per orb, +5 per bot killed,
-  and a penalty for dying (−10 at first, −50 from E3b on). Nothing else: no points for
-  staying alive and no penalty for hunger.
+  and a penalty for dying (−10 at first, −50 from E3b on). Nothing else: no points for staying alive
+  and no penalty for hunger.
 - **Discount factor γ.** How much the agent cares about rewards that come later. With γ = 0.99 a
   reward about 3 seconds ahead still counts noticeably; with γ = 0.995, about 7 seconds.
 - **Training.** 10 games run in parallel on a laptop CPU. One experiment is 10 million frames, about
-  23 hours of game time, which takes about 22 minutes. The best agent trained for 30 million.
-- **Scoring.** After training, every agent plays the same 100 test games on maps it never saw, always
-  picking its most likely move. The table reports, per game: **orbs** eaten, bots **killed**, and how
-  often it **survives** to the 50-second cap.
+  23 hours of game time, which takes about 22 minutes. Every million frames the agent is saved and
+  plays 30 **validation games** on maps kept aside for this.
+- **Scoring.** After training, every agent plays the same **100 test games** on maps it never saw,
+  always picking its most likely move. The table below reports, per game: **orbs** eaten, bots
+  **killed**, and how often it **survives** to the 50-second cap.
 
 ## From random to hunter: how the agent got here
 
 Each row is one step of the project. The left side has the numbers and what changed. The clip on the
 right is a **typical** test game, the one whose score is closest to that agent's median (the last row is
 the exception). The text underneath says what the step achieved and what came next. Clips play at
-half speed.
+40% speed.
 
 <table>
 <tr>
@@ -95,8 +96,7 @@ Random steering. Here only to show the floor.
 <td align="center"><img src="docs/media/random.gif" width="420" alt="Random agent"></td>
 </tr>
 <tr><td colspan="2">
-Without food a snake starves in under a second, and eight in ten random games end that way. The rest
-end in a wall or a bot.
+Eight in ten random games end in starvation, the rest in a wall or a bot.
 </td></tr>
 
 <tr>
@@ -124,16 +124,15 @@ The same idea, rebuilt piece by piece over about 30 training runs.
 <tr><td colspan="2">
 What changed:
 <ul>
-<li>the learning update now uses the move that was actually taken, with detached targets and a corrected loss;</li>
+<li>the learning update now credits the move that was actually taken;</li>
 <li>6 plain actions (3 turns × boost on/off) instead of the split output;</li>
 <li>a richer input: 14 numbers, with the heading given as sine and cosine, stacked over the last 2 frames;</li>
-<li>stabilisers: a target network, Double DQN, gradient clipping, soft target updates, a large replay buffer and a learning step after every move;</li>
+<li>the standard DQN stabilisers: a target network, Double DQN, gradient clipping and a large replay buffer, with a learning step after every move;</li>
 <li>reward variants: change in energy, and a bonus for moving towards food.</li>
 </ul>
-Together they bought about two orbs. The reasons (details <a href="#what-held-learning-back-and-what-fixed-it">below</a>)
-were outside the learner's settings: the input described food poorly, 120 decisions per second made it
-hard to tell which move earned a reward, and the reward was mostly hunger. <b>Decision: start over.</b>
-First, measure what hand-written players can do, then rebuild the input and the learner.
+Together they bought about two orbs; <a href="#why-the-dqn-never-learned">below</a> is why so little.
+<b>Decision: start over.</b> First, measure what hand-written players can do, then rebuild the input,
+the reward and the learning algorithm.
 </td></tr>
 
 <tr>
@@ -154,27 +153,28 @@ head-first in a bot. This became the first bar: <b>a learned agent must beat 64 
 <h3>4 · Potential-field heuristic</h3>
 <b>200.3</b> orbs · <b>3.1</b> kills · survives <b>79%</b><br><br>
 Hand-tuned: every orb pulls the snake towards it, enemy bodies and walls push it away, and the snake
-steers along the sum. It reads the full game state.
+steers along the sum. It sees the whole map.
 </td>
 <td align="center"><img src="docs/media/potential.gif" width="420" alt="Potential-field heuristic"></td>
 </tr>
 <tr><td colspan="2">
 A strong, careful player and the real target: <b>beat 200 orbs</b>, and ideally kill twice as often
-(6 per game). Two more measurements shaped the PPO setup. A hand-written player that sees <i>only</i>
-the new 106-number input scored 167 orbs, so that input carries enough to play well. And deciding
-every 4 frames instead of every frame costs a good player almost nothing (200 vs 207 orbs).
+(6 per game). Two more measurements shaped the next step. A hand-written player that sees <i>only</i>
+the new 106-number input (described <a href="#how-the-best-agent-works">below</a>) scored 167 orbs,
+so that input carries enough to play well. And deciding every 4 frames instead of every frame costs a
+good player almost nothing (200 vs 207 orbs).
 </td></tr>
 
 <tr>
 <td>
 <h3>5 · PPO E2: the kamikaze</h3>
 <b>219.0</b> orbs · <b>3.7</b> kills · survives <b>19%</b><br><br>
-Everything around the learner was rebuilt:
+A new start:
 <ul>
-<li>an egocentric input: 106 numbers measured from the head, in the direction it faces;</li>
+<li>a new input: 106 numbers measured from the snake's head, in the direction it faces;</li>
 <li>one decision per 4 frames;</li>
 <li>a reward for events only: +1 orb, +5 kill, −10 death;</li>
-<li>PPO written from scratch, 10 parallel games, 10M frames.</li>
+<li>a different learning algorithm, PPO, written from scratch; 10M frames.</li>
 </ul>
 </td>
 <td align="center"><img src="docs/media/ppo_E2.gif" width="420" alt="PPO E2 agent"></td>
@@ -211,17 +211,17 @@ One change: the death penalty from −10 to −50, the price of about fifty orbs
 </tr>
 <tr><td colspan="2">
 Survival rose from 43% to 69%. Orbs (+16%) and kills rose with it, because a snake that lives longer
-has more time to eat. Retrained on two more seeds, this recipe averages <b>273 ± 28 orbs and 63%
-survival</b>, and every seed beats the heuristic, so the first seed was a lucky one. This became the
-final recipe.
+has more time to eat. Trained twice more from different random starts, this recipe averages <b>273 ±
+28 orbs and 63% survival</b>, and every run beats the heuristic, so the first run was a lucky one.
+This became the final recipe.
 </td></tr>
 
 <tr>
 <td>
 <h3>★ 8 · PPO E5: the hunter</h3>
 <b>323.8</b> orbs · <b>10.0</b> kills · survives <b>59%</b><br><br>
-One change: the E3b recipe trained 3× longer, 30M frames. The checkpoint at 24M frames was picked on
-validation games.
+One change: the E3b recipe trained 3× longer, 30M frames. The version saved at 24M frames did best in
+validation games and is the one tested.
 </td>
 <td align="center"><img src="docs/media/ppo_E5.gif" width="420" alt="PPO E5 agent"></td>
 </tr>
@@ -267,59 +267,44 @@ perception, not a bigger penalty.
 </td></tr>
 </table>
 
-## What held learning back, and what fixed it
+## Why the DQN never learned
 
-**Why the DQN never learned.** From one run to the next its value estimates either exploded (to about
-2000) or collapsed to zero, while the score stayed at 1–3 orbs. The stabilisers (target network,
-Double DQN, gradient clipping, soft updates) brought the values under control but did not move the
-score. The causes were in what the learner was given:
+A DQN learns an estimate of how good each move is. From one training run to the next these estimates
+either exploded (to about 2000) or collapsed to zero, while the score stayed at 1–3 orbs. The
+stabilisers in row 2 brought the estimates under control but did not move the score. The causes lay
+in what the network was given:
 
-- **The input.** Directions were in world coordinates, not relative to the snake. Orbs came without
-  distances, and a sign error shifted orb positions by a full orb size. A later 12-ray "vision" missed
-  about 80% of orbs, which fell between the rays.
+- **The input.** Directions were in map coordinates, not relative to the snake. Orbs came without
+  distances, and a sign error shifted orb positions by a full orb size. A later version that looked
+  along 12 rays missed about 80% of orbs, which fell between the rays.
 - **The decision rate.** At 120 decisions per second, an orb eaten now is the result of choices made
-  hundreds of steps earlier, too long a chain to assign credit along.
+  hundreds of steps earlier, too long a chain to tell which move earned the reward.
 - **The reward.** Rewarding the change in energy meant that hunger (−1 every frame) drowned out
   everything else. A bonus for getting closer to food taught the snake to circle around orbs instead
   of eating them.
-- **The experiments.** A/B tests ran on a single seed, and the "best" model was saved by energy rather
-  than by test score.
+- **The experiments.** Comparisons rested on a single training run each, and the "best" model was
+  kept by its energy during training rather than by a test.
 
 <p align="center"><img src="docs/media/dqn_training.png" width="860" alt="DQN training curves"></p>
 
-**What the restart did differently**
+The PPO setup in row 5 answers each point: an input measured from the snake's head, with distances
+and sizes; a decision every 4 frames; a reward for orbs, kills and death only; and a fixed test, with
+hand-written baselines measured before any training.
 
-- An **egocentric input**: everything relative to the snake's head and heading, with distances and
-  sizes.
-- **One decision per 4 frames.**
-- A **reward for events only**: orbs, kills, death. No hunger term.
-- **PPO** trained on 10 games in parallel.
-- **A fixed test protocol and hand-written baselines before any learning**, so every change was judged
-  against the same yardstick.
-
-From there, the PPO runs changed one thing at a time:
-
-- **E2 → E3a → E3b.** E2 noticed danger and drove into it anyway. A longer horizon and a costlier
-  death changed what it valued, and survival went from 19% to 69%.
-- **E4, E6.** The two remaining reward levers each had a price: the kill bonus traded lives for kills,
-  and the bigger death penalty made the agent passive without saving lives.
-- **E5.** Training 3× longer on the E3b recipe gave the most orbs and kills of any agent.
-- **Picking checkpoints.** Validation uses 30 games, which is noisy. In 5 of the 7 runs of 10M
-  frames, the final checkpoint tested better than the one picked on validation (one was a tie); for
-  E4 and E5 it was the other way round. Final numbers always come from the 100-game test.
-- **Seeds.** E3b scored 298 on seed 0, but 279 and 243 on seeds 1 and 2.
+## PPO training and test results
 
 <p align="center"><img src="docs/media/learning_curves.png" width="860" alt="Validation score and survival during PPO training"></p>
+
+Validation games during training. E2 eats well but rarely survives. The longer horizon (E3a) and the
+costlier death (E3b) raise survival. E5, the E3b recipe run for 30M frames, keeps raising its score
+after 10M frames, while survival levels off.
 
 <p align="center">
 <img src="docs/media/test_scores.png" width="430" alt="Test score of every agent">
 <img src="docs/media/death_causes.png" width="430" alt="How each agent's games ended">
 </p>
 
-Making training fast enough to iterate took a large share of the work. Caching textures made the
-simulation 2.3–6× faster. A profiling pass on the game loop added another 1.85×, for 10M frames in about
-22 minutes on a laptop CPU. Neither change touched the game mechanics, which a recorded-trajectory test
-checks frame by frame.
+The 100-game test for every agent: orbs per game (left) and how the games ended (right).
 
 ## Play with the agents
 
@@ -337,7 +322,8 @@ checks frame by frame.
 | **Play vs agents** | You against 1–3 agents of your choice, plus the bots |
 | **Agents vs agents** | 2–4 agents against each other, plus the bots |
 
-Each agent snake has its own colour and a name tag. You are green, bots are red.
+Every agent from the table can be picked. Each agent snake has its own colour and a name tag; you are
+green, bots are red.
 
 **Controls:** arrows or A / D to steer, Space to boost, Esc for the menu, P to pause, Tab to follow the next
 snake, M for the whole map, O to show what the followed PPO agent sees, 1–3 for speed (when you are
@@ -346,58 +332,58 @@ not playing).
 <p align="center"><img src="docs/media/agents_vs_agents.gif" width="640" alt="Agents vs agents: PPO E5, E4, E2 and the potential-field heuristic"></p>
 
 When two controlled snakes meet, the bot rule applies both ways: your head in my body means you die,
-I get +100 energy, and your body turns into orbs. The agents never trained against each other; they treat
-other snakes the way they treat bots.
+I get +100 energy, and your body turns into orbs. The agents treat other snakes the way they treat bots.
 
 ## How the best agent works
 
 <p align="center"><img src="docs/media/observation.gif" width="640" alt="What the PPO agent observes, explained step by step"></p>
 
-The clip pauses the game and builds up E5's input one part at a time, then plays on at quarter speed.
+The clip pauses the game and builds up E5's input one part at a time, then plays on at 20% speed.
 The **O** key shows the same overlay in the game.
 
 | | PPO E5 |
 |---|---|
-| **Observation** (106 numbers, all relative to the head and heading) | own energy and length, whether it boosted; food in 16 sectors (nearest + total value); 5 nearest orbs (direction, distance, size); danger in 16 sectors (gap to the nearest enemy body segment); 16 wall rays; 3 nearest enemy heads (direction, distance, heading, speed). Enemies are described by their motion, not by the bots' target, so the agent learns about enemies in general rather than about this particular bot |
+| **Input** (106 numbers, all relative to the head and heading) | own energy and length, whether it boosted; food in 16 directions (nearest orb + total value); the 5 nearest orbs (direction, distance, size); danger in 16 directions (gap to the nearest enemy body); 16 wall distances; the 3 nearest enemy heads (direction, distance, heading, speed). Enemies are described by their motion, not by the bots' target, so the agent learns about enemies in general rather than about this particular bot |
 | **Actions** | 6: left / right / straight, each with or without boost; one decision per 4 frames |
-| **Reward** | +1 per orb, +5 per kill, −50 for dying, nothing else (no hunger penalty) |
-| **Learner** | PPO with GAE, written from scratch in PyTorch (`src/slither/rl/ppo.py`): separate 256×256 tanh actor and critic, γ 0.995, λ 0.95, clip 0.2, 10 parallel games, 512 steps per update, 6 epochs, learning rate 3·10⁻⁴ annealed, reward normalisation |
-| **Training** | 24M frames (about 55 hours of game time) on a laptop CPU |
-
-The earlier agents used other inputs: DQN v1 saw 9 numbers (heading, nearest orb, nearest enemy
-segment, 4 wall distances), and DQN v2 saw 14 numbers stacked over 2 frames. Every agent in
-`src/slither/rl/zoo.py` can be picked in the menu.
+| **Reward** | +1 per orb, +5 per kill, −50 for dying, nothing else |
+| **Learning algorithm** | PPO with GAE, written from scratch in PyTorch: two separate networks of 256×256 tanh units, one choosing moves (actor) and one estimating the score to come (critic); γ 0.995, λ 0.95, clip 0.2, 10 parallel games, 512 steps per update, 6 epochs, learning rate 3·10⁻⁴ decreasing to zero, reward normalisation |
+| **Training** | 24M frames (about 55 hours of game time) |
 
 ## How results are measured
 
-- **One protocol for everything.** 100 games on seeds 10000–10099, which no agent saw in training,
-  described [above](#how-the-agents-are-trained-and-scored). Reported: mean orbs with a 95% bootstrap
-  confidence interval, kills, the share of games survived to the cap, and how each game ended.
+- **The same test for every agent**: 100 games on maps never used in training. Reported: mean orbs
+  with a 95% confidence interval, kills, survival, and how each game ended.
 - **Baselines first.** The greedy and potential-field players set the bar before any agent was trained.
-- **One change per experiment**, each compared on the protocol, with the full chain logged in
+- **One change per experiment**, each judged on the test. The full chain is in
   [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
-- **Seed robustness.** The final recipe was retrained on 3 seeds, and the README quotes their average.
-- **The game itself was never changed to help the agent.** Performance work is checked by a test that
-  replays recorded games frame by frame. The menu's multi-snake arena is checked to reproduce the training game exactly
-  when it has one snake.
+- **Repeat runs.** The final recipe was trained three times from different random starts (298, 279
+  and 243 orbs); the E3b row quotes their average.
+- **Validation is only a guide.** With 30 validation games the choice of saved version is noisy: in 5
+  of the 7 runs of 10M frames, the final version did better on the test than the one validation
+  picked (one tie). Every number in this README comes from the 100-game test.
+- **The game was never changed to help the agent.** Training was made faster (caching textures:
+  2.3–6×, then a profiling pass on the game loop: 1.85×) without changing how the game plays: a test
+  replays recorded games and checks that every frame is identical. The menu's multi-snake version of
+  the game is checked the same way against the training game.
 
 ```bash
-python scripts/eval_policy.py --agent ppo_E5        # any agent from src/slither/rl/zoo.py
+python scripts/eval_policy.py --agent ppo_E5        # run the test for any agent
 python -m pytest tests                              # 63 tests
 ```
 
 ## Limitations and next steps
 
 - **Survival tops out around 60–70%.** The target was 90%, and the potential-field heuristic reaches
-  79%. Most remaining deaths are collisions with bots, and both reward levers are used up. The
-  next step is perception: more than 3 enemies, and the shape of their bodies rather than the nearest
-  segment per direction.
+  79%. Most remaining deaths are collisions with bots, and both reward levers are used up. The next
+  step is perception: more than 3 enemies, and the shape of their bodies rather than the nearest part
+  in each direction.
 - **Head-on collisions are hard to predict.** When two heads meet, sometimes both snakes die,
   sometimes only one, and which one is hard to tell from the screen. It comes from how the game checks
   collisions (box-shaped hitboxes, snakes and bots tested one after another), and it is hard to learn.
   Fixing it would change the game every agent here was trained and measured on, so it stays as it is.
 - **The agents only ever trained against simple bots.** Against each other (in the menu) they are
-  playing a game they never saw. Self-play is the natural next experiment.
+  playing a game they never saw. Training them against copies of themselves (self-play) is the natural
+  next experiment.
 - 3–6% of games still end in starvation, which deserves a closer look.
 
 ## Project layout
@@ -423,7 +409,7 @@ python scripts/train_ppo.py --run-id my_run --gamma 0.995 --r-death -50 --total-
 python scripts/train_control.py pause    # free the CPU for a while, then: resume
 python scripts/plot_run.py internal_docs/experiments/runs/my_run   # learning curves
 
-# record a clip (half speed by default)
+# record a clip (40% speed by default)
 python scripts/record.py --agents ppo_E5 --seed 10071 --focus kills --out clip.gif
 
 # the first approach

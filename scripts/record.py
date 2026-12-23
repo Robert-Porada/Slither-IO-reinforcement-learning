@@ -2,10 +2,10 @@
 
 Epizod jest symulowany dwa razy z tym samym seedem: najpierw bez rysowania, żeby wybrać
 fragment (--focus albo --start), potem z rysowaniem tylko wybranego fragmentu. GIF ma --fps
-klatek/s i odtwarza grę w tempie --speed (0.5 = dwa razy wolniej niż w grze).
+klatek/s i odtwarza grę w tempie --speed (0.4 = 2,5 raza wolniej niż w grze).
 
 Przykłady:
-    python scripts/record.py --agents ppo_E5 --seed 10000 --raw-seed --start 7 --out docs/media/ppo_E5.gif
+    python scripts/record.py --agents ppo_E5 --seed 10000 --raw-seed --start 6 --seconds 8.5 --out docs/media/ppo_E5.gif
     python scripts/record.py --agents ppo_E2 --seed 10003 --focus death --out docs/media/ppo_E2.gif
     python scripts/record.py --agents ppo_E5 ppo_E4 ppo_E2 --overview --seconds 12 --out docs/media/duel.gif
 """
@@ -93,8 +93,8 @@ def main():
     ap.add_argument("--focus", choices=("kills", "death", "start"), default="kills")
     ap.add_argument("--start", type=float, help="początek fragmentu w s gry (zamiast --focus)")
     ap.add_argument("--seconds", type=float, default=6.0, help="długość fragmentu w s gry")
-    ap.add_argument("--speed", type=float, default=0.5, help="tempo odtwarzania względem gry")
-    ap.add_argument("--fps", type=int, default=15)
+    ap.add_argument("--speed", type=float, default=0.4, help="tempo odtwarzania względem gry")
+    ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--width", type=int, default=480)
     ap.add_argument("--max-frames", type=int, default=6000)
     ap.add_argument("--overview", action="store_true", help="cała mapa zamiast kamery za wężem")
